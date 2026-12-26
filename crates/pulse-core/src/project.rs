@@ -1,8 +1,11 @@
-use crate::error::Error;
+use crate::{
+    board::{self, BoardDefinition},
+    error::Error,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PinMode {
     Unused,
@@ -11,68 +14,133 @@ pub enum PinMode {
     InputPullup,
 }
 
+impl PinMode {
+    pub fn capability(self) -> Option<&'static str> {
+        match self {
+            Self::Unused => None,
+            Self::Input => Some("digital.input"),
+            Self::Output => Some("digital.output"),
+            Self::InputPullup => Some("input.pullup"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProjectSettings {
     pub description: String,
-    pin_modes: BTreeMap<u8, PinMode>,
-    pin_names: BTreeMap<u8, String>,
+    board_id: String,
+    pins: BTreeMap<String, ProjectPin>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProjectPin {
+    pub mode: PinMode,
+    pub name: Option<String>,
 }
 
 impl Default for ProjectSettings {
     fn default() -> Self {
         Self {
             description: String::new(),
-            pin_modes: (0..20).map(|pin| (pin, PinMode::Unused)).collect(),
-            pin_names: BTreeMap::new(),
+            board_id: board::arduino_uno().id.clone(),
+            pins: BTreeMap::new(),
         }
     }
 }
 
 impl ProjectSettings {
-    pub fn pins(&self) -> impl Iterator<Item = (u8, PinMode)> + '_ {
-        self.pin_modes.iter().map(|(&pin, &mode)| (pin, mode))
+    pub fn board_id(&self) -> &str {
+        &self.board_id
     }
 
-    pub fn pin_mode(&self, pin: u8) -> Option<PinMode> {
-        self.pin_modes.get(&pin).copied()
+    pub fn board(&self) -> Option<&'static BoardDefinition> {
+        board::find(&self.board_id)
     }
 
-    pub fn pin_name(&self, pin: u8) -> Option<&str> {
-        self.pin_names.get(&pin).map(String::as_str)
+    pub fn pins(&self) -> impl Iterator<Item = (&str, &ProjectPin)> {
+        self.pins.iter().map(|(id, pin)| (id.as_str(), pin))
     }
 
-    pub fn set_pin_name(&mut self, pin: u8, name: String) -> Result<(), Error> {
-        if !self.pin_modes.contains_key(&pin) {
-            return Err(Error::InvalidBoardPin(pin));
-        }
+    pub fn pin_mode(&self, pin: &str) -> Option<PinMode> {
+        self.board()?.pin(pin)?;
+        Some(
+            self.pins
+                .get(pin)
+                .map_or(PinMode::Unused, |settings| settings.mode),
+        )
+    }
+
+    pub fn pin_name(&self, pin: &str) -> Option<&str> {
+        self.pins.get(pin)?.name.as_deref()
+    }
+
+    pub fn set_pin_name(&mut self, pin: &str, name: String) -> Result<(), Error> {
+        self.check_pin(pin, PinMode::Unused)?;
         let name = name.trim();
-        if name.is_empty() {
-            self.pin_names.remove(&pin);
-        } else {
-            self.pin_names.insert(pin, name.to_owned());
+        let settings = self.pins.entry(pin.to_owned()).or_insert(ProjectPin {
+            mode: PinMode::Unused,
+            name: None,
+        });
+        settings.name = (!name.is_empty()).then(|| name.to_owned());
+        self.remove_unused(pin);
+        Ok(())
+    }
+
+    pub fn set_pin_mode(&mut self, pin: &str, mode: PinMode) -> Result<(), Error> {
+        self.check_pin(pin, mode)?;
+        self.pins
+            .entry(pin.to_owned())
+            .or_insert(ProjectPin {
+                mode: PinMode::Unused,
+                name: None,
+            })
+            .mode = mode;
+        self.remove_unused(pin);
+        Ok(())
+    }
+
+    fn check_pin(&self, pin: &str, mode: PinMode) -> Result<(), Error> {
+        let board = self
+            .board()
+            .ok_or_else(|| Error::UnknownBoard(self.board_id.clone()))?;
+        let definition = board
+            .pin(pin)
+            .ok_or_else(|| Error::InvalidBoardPin(pin.to_owned()))?;
+        if !definition.supports_mode(mode) {
+            return Err(Error::UnsupportedPinMode {
+                pin: pin.to_owned(),
+                mode,
+            });
         }
         Ok(())
     }
 
-    pub fn set_pin_mode(&mut self, pin: u8, mode: PinMode) -> Result<(), Error> {
-        let current = self
-            .pin_modes
-            .get_mut(&pin)
-            .ok_or(Error::InvalidBoardPin(pin))?;
-        *current = mode;
-        Ok(())
+    fn remove_unused(&mut self, pin: &str) {
+        if self
+            .pins
+            .get(pin)
+            .is_some_and(|settings| settings.mode == PinMode::Unused && settings.name.is_none())
+        {
+            self.pins.remove(pin);
+        }
     }
 
     pub(crate) fn validate(&self) -> Result<(), String> {
-        if self
-            .pin_names
-            .iter()
-            .any(|(pin, name)| !self.pin_modes.contains_key(pin) || name.trim().is_empty())
-        {
-            return Err("invalid pin name".to_owned());
+        if self.board().is_none() {
+            return Err(Error::UnknownBoard(self.board_id.clone()).to_string());
         }
-        if self.pin_modes.len() != 20 || self.pin_modes.keys().copied().ne(0..20) {
-            return Err("invalid Arduino Uno pin configuration".to_owned());
+        for (pin, settings) in &self.pins {
+            self.check_pin(pin, settings.mode)
+                .map_err(|error| error.to_string())?;
+            if settings
+                .name
+                .as_ref()
+                .is_some_and(|name| name.trim().is_empty())
+                || (settings.mode == PinMode::Unused && settings.name.is_none())
+            {
+                return Err("invalid project pin settings".to_owned());
+            }
         }
         Ok(())
     }

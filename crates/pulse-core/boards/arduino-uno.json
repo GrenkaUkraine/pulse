@@ -1,0 +1,248 @@
+{
+  "id": "arduino.uno",
+  "name": "Arduino Uno",
+  "target": {
+    "backend": "arduino",
+    "fqbn": "arduino:avr:uno"
+  },
+  "features": [
+    "gpio.digital",
+    "gpio.analog",
+    "gpio.pwm",
+    "serial"
+  ],
+  "pins": [
+    {
+      "id": "D0",
+      "label": "D0",
+      "number": 0,
+      "code": "0",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup"
+      ]
+    },
+    {
+      "id": "D1",
+      "label": "D1",
+      "number": 1,
+      "code": "1",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup"
+      ]
+    },
+    {
+      "id": "D2",
+      "label": "D2",
+      "number": 2,
+      "code": "2",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup"
+      ]
+    },
+    {
+      "id": "D3",
+      "label": "D3",
+      "number": 3,
+      "code": "3",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup",
+        "pwm.output"
+      ]
+    },
+    {
+      "id": "D4",
+      "label": "D4",
+      "number": 4,
+      "code": "4",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup"
+      ]
+    },
+    {
+      "id": "D5",
+      "label": "D5",
+      "number": 5,
+      "code": "5",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup",
+        "pwm.output"
+      ]
+    },
+    {
+      "id": "D6",
+      "label": "D6",
+      "number": 6,
+      "code": "6",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup",
+        "pwm.output"
+      ]
+    },
+    {
+      "id": "D7",
+      "label": "D7",
+      "number": 7,
+      "code": "7",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup"
+      ]
+    },
+    {
+      "id": "D8",
+      "label": "D8",
+      "number": 8,
+      "code": "8",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup"
+      ]
+    },
+    {
+      "id": "D9",
+      "label": "D9",
+      "number": 9,
+      "code": "9",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup",
+        "pwm.output"
+      ]
+    },
+    {
+      "id": "D10",
+      "label": "D10",
+      "number": 10,
+      "code": "10",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup",
+        "pwm.output"
+      ]
+    },
+    {
+      "id": "D11",
+      "label": "D11",
+      "number": 11,
+      "code": "11",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup",
+        "pwm.output"
+      ]
+    },
+    {
+      "id": "D12",
+      "label": "D12",
+      "number": 12,
+      "code": "12",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup"
+      ]
+    },
+    {
+      "id": "D13",
+      "label": "D13",
+      "number": 13,
+      "code": "13",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup"
+      ]
+    },
+    {
+      "id": "A0",
+      "label": "A0",
+      "number": 14,
+      "code": "A0",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup",
+        "analog.input"
+      ]
+    },
+    {
+      "id": "A1",
+      "label": "A1",
+      "number": 15,
+      "code": "A1",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup",
+        "analog.input"
+      ]
+    },
+    {
+      "id": "A2",
+      "label": "A2",
+      "number": 16,
+      "code": "A2",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup",
+        "analog.input"
+      ]
+    },
+    {
+      "id": "A3",
+      "label": "A3",
+      "number": 17,
+      "code": "A3",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup",
+        "analog.input"
+      ]
+    },
+    {
+      "id": "A4",
+      "label": "A4",
+      "number": 18,
+      "code": "A4",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup",
+        "analog.input"
+      ]
+    },
+    {
+      "id": "A5",
+      "label": "A5",
+      "number": 19,
+      "code": "A5",
+      "capabilities": [
+        "digital.input",
+        "digital.output",
+        "input.pullup",
+        "analog.input"
+      ]
+    }
+  ]
+}

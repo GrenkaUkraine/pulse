@@ -19,10 +19,10 @@ export interface GraphSnapshot {
 }
 
 export type GraphAction =
-	| { type: "setPinName"; pin: number; name: string }
+	| { type: "setPinName"; pin: string; name: string }
 	| { type: "setProjectName"; name: string }
 	| { type: "setProjectDescription"; description: string }
-	| { type: "setPinMode"; pin: number; mode: PinMode }
+	| { type: "setPinMode"; pin: string; mode: PinMode }
 	| { type: "setLabel"; nodeId: string; label: string }
 	| { type: "setEnabled"; nodeId: string; enabled: boolean }
 	| { type: "undo" }

@@ -70,7 +70,9 @@ function applySnapshot(snapshot: GraphSnapshot) {
 				pinOptions: snapshot.project.pins
 					.filter((pin) => pin.mode !== "unused")
 					.map((pin) => ({
-						value: pin.number,
+						value: pin.id,
+						mode: pin.mode,
+						capabilities: pin.capabilities,
 						label: [pin.label, pin.name, pinModeLabels[pin.mode]]
 							.filter(Boolean)
 							.join(" · "),

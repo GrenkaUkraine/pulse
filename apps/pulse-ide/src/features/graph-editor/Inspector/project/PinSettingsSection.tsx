@@ -25,7 +25,7 @@ export default function PinSettingsSection({
 			"pins",
 			pin.label,
 			pin.name ?? "",
-			pin.number < 14 ? "digital" : "analog",
+			pin.capabilities.join(" "),
 			modes.find((mode) => mode.value === pin.mode)?.label ?? "",
 		]
 			.join(" ")
@@ -42,14 +42,16 @@ export default function PinSettingsSection({
 		>
 			{["Digital", "Analog"].map((group) => {
 				const groupPins = filtered.filter((pin) =>
-					group === "Digital" ? pin.number < 14 : pin.number >= 14,
+					group === "Analog"
+						? pin.capabilities.includes("analog.input")
+						: !pin.capabilities.includes("analog.input"),
 				);
 				if (groupPins.length === 0) return null;
 				return (
 					<div key={group} className="flex flex-col gap-ui-2">
 						<span className="text-[10px] text-ui-muted">{group}</span>
 						{groupPins.map((pin) => (
-							<div key={pin.number} className="flex flex-col gap-ui-2">
+							<div key={pin.id} className="flex flex-col gap-ui-2">
 								<PropertyRow title={pin.label}>
 									<Select.Root
 										size="1"
@@ -59,7 +61,7 @@ export default function PinSettingsSection({
 											if (mode)
 												void mutate({
 													type: "setPinMode",
-													pin: pin.number,
+													pin: pin.id,
 													mode: mode.value,
 												});
 										}}
@@ -69,11 +71,13 @@ export default function PinSettingsSection({
 											className="w-full"
 										/>
 										<Select.Content>
-											{modes.map((mode) => (
-												<Select.Item key={mode.value} value={mode.value}>
-													{mode.label}
-												</Select.Item>
-											))}
+											{modes
+												.filter((mode) => pin.modes.includes(mode.value))
+												.map((mode) => (
+													<Select.Item key={mode.value} value={mode.value}>
+														{mode.label}
+													</Select.Item>
+												))}
 										</Select.Content>
 									</Select.Root>
 								</PropertyRow>

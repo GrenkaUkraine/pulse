@@ -56,11 +56,11 @@ impl Graph {
         self.project.description = description;
     }
 
-    pub fn set_pin_name(&mut self, pin: u8, name: String) -> Result<(), Error> {
+    pub fn set_pin_name(&mut self, pin: &str, name: String) -> Result<(), Error> {
         self.project.set_pin_name(pin, name)
     }
 
-    pub fn set_pin_mode(&mut self, pin: u8, mode: PinMode) -> Result<(), Error> {
+    pub fn set_pin_mode(&mut self, pin: &str, mode: PinMode) -> Result<(), Error> {
         self.project.set_pin_mode(pin, mode)
     }
 
@@ -290,14 +290,11 @@ impl Graph {
             .ok_or(Error::NodeNotFound(node_id))?;
         if node.get_port(port_id).and_then(|port| port.data_type())
             == Some(&crate::port::DataType::Pin)
+            && let crate::value::Value::Pin(pin) = &value
         {
-            if let crate::value::Value::Int(number) = &value {
-                let mode = u8::try_from(*number)
-                    .ok()
-                    .and_then(|pin| self.project.pin_mode(pin));
-                if mode.is_none() || mode == Some(PinMode::Unused) {
-                    return Err(Error::UndeclaredPin(*number));
-                }
+            let mode = self.project.pin_mode(pin);
+            if mode.is_none() || mode == Some(PinMode::Unused) {
+                return Err(Error::UndeclaredPin(pin.clone()));
             }
         }
         self.nodes

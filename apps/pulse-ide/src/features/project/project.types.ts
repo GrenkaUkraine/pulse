@@ -1,6 +1,9 @@
 export type PinMode = "unused" | "input" | "output" | "inputPullup";
 
 export interface BoardPin {
+	id: string;
+	capabilities: string[];
+	modes: PinMode[];
 	number: number;
 	label: string;
 	name: string | null;

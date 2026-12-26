@@ -1,4 +1,4 @@
-use pulse_core::project::PinMode;
+use pulse_core::{board::BoardDefinition, project::PinMode};
 use pulse_core::{graph::Graph, node::NodePosition, value::Value};
 use pulse_nodes::catalog;
 use serde::{Deserialize, Serialize};
@@ -10,6 +10,20 @@ use tauri::State;
 use uuid::Uuid;
 
 pub(crate) struct GraphState(Mutex<EditorState>);
+
+impl GraphState {
+    pub(crate) fn board(&self) -> Result<&'static BoardDefinition, String> {
+        let editor = self
+            .0
+            .lock()
+            .map_err(|_| "Graph state is unavailable".to_owned())?;
+        editor
+            .graph
+            .project()
+            .board()
+            .ok_or_else(|| "Project board is unavailable".to_owned())
+    }
+}
 
 struct EditorState {
     graph: Graph,
@@ -69,8 +83,11 @@ pub(crate) struct ProjectSnapshot {
 
 #[derive(Serialize)]
 pub(crate) struct BoardPin {
-    number: u8,
+    id: String,
+    number: u16,
     label: String,
+    capabilities: Vec<String>,
+    modes: Vec<PinMode>,
     mode: PinMode,
     name: Option<String>,
 }
@@ -78,6 +95,7 @@ pub(crate) struct BoardPin {
 impl From<&EditorState> for GraphSnapshot {
     fn from(state: &EditorState) -> Self {
         let graph = &state.graph;
+        let board = graph.project().board().expect("valid project board");
         let mut nodes: Vec<_> = graph
             .nodes()
             .map(|node| NodeInstance {
@@ -107,20 +125,27 @@ impl From<&EditorState> for GraphSnapshot {
             project: ProjectSnapshot {
                 name: graph.name().to_owned(),
                 description: graph.project().description.clone(),
-                board_id: "arduino-uno",
-                board_name: "Arduino Uno",
-                pins: graph
-                    .project()
-                    .pins()
-                    .map(|(number, mode)| BoardPin {
-                        number,
-                        name: graph.project().pin_name(number).map(str::to_owned),
-                        mode,
-                        label: if number < 14 {
-                            format!("D{number}")
-                        } else {
-                            format!("A{}", number - 14)
-                        },
+                board_id: &board.id,
+                board_name: &board.name,
+                pins: board
+                    .pins
+                    .iter()
+                    .map(|pin| BoardPin {
+                        id: pin.id.clone(),
+                        number: pin.number,
+                        label: pin.label.clone(),
+                        capabilities: pin.capabilities.clone(),
+                        modes: [
+                            PinMode::Unused,
+                            PinMode::Input,
+                            PinMode::Output,
+                            PinMode::InputPullup,
+                        ]
+                        .into_iter()
+                        .filter(|mode| pin.supports_mode(*mode))
+                        .collect(),
+                        name: graph.project().pin_name(&pin.id).map(str::to_owned),
+                        mode: graph.project().pin_mode(&pin.id).unwrap_or(PinMode::Unused),
                     })
                     .collect(),
             },
@@ -146,7 +171,7 @@ pub(crate) struct NodeMove {
 )]
 pub(crate) enum GraphAction {
     SetPinName {
-        pin: u8,
+        pin: String,
         name: String,
     },
     SetProjectName {
@@ -156,7 +181,7 @@ pub(crate) enum GraphAction {
         description: String,
     },
     SetPinMode {
-        pin: u8,
+        pin: String,
         mode: PinMode,
     },
     SetLabel {
@@ -271,7 +296,7 @@ fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), String> {
                 .map_err(|error| error.to_string())?;
         }
         GraphAction::SetPinName { pin, name } => graph
-            .set_pin_name(pin, name)
+            .set_pin_name(&pin, name)
             .map_err(|error| error.to_string())?,
         GraphAction::SetProjectName { name } => graph
             .set_project_name(name)
@@ -280,7 +305,7 @@ fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), String> {
             graph.set_project_description(description)
         }
         GraphAction::SetPinMode { pin, mode } => graph
-            .set_pin_mode(pin, mode)
+            .set_pin_mode(&pin, mode)
             .map_err(|error| error.to_string())?,
         GraphAction::Undo | GraphAction::Redo => return Err("Invalid graph edit".to_owned()),
         GraphAction::CreateNode { type_id, position } => {

@@ -1,3 +1,4 @@
+use crate::project::PinMode;
 use std::fmt;
 use uuid::Uuid;
 
@@ -16,8 +17,10 @@ pub enum Error {
     InputPortAlreadyConnected,
     ExecutionOutputAlreadyConnected,
     PortsLocked,
-    InvalidBoardPin(u8),
-    UndeclaredPin(i64),
+    UnknownBoard(String),
+    InvalidBoardPin(String),
+    UndeclaredPin(String),
+    UnsupportedPinMode { pin: String, mode: PinMode },
 }
 
 impl fmt::Display for Error {
@@ -44,6 +47,10 @@ impl fmt::Display for Error {
             }
             Self::ExecutionOutputAlreadyConnected => {
                 formatter.write_str("the execution output port is already connected")
+            }
+            Self::UnknownBoard(id) => write!(formatter, "unknown board {id}"),
+            Self::UnsupportedPinMode { pin, mode } => {
+                write!(formatter, "pin {pin} does not support mode {mode:?}")
             }
             Self::UndeclaredPin(pin) => {
                 write!(formatter, "pin {pin} must be declared in project settings")

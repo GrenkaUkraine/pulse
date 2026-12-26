@@ -1,9 +1,15 @@
-use pulse_core::port::{DataType, PortDirection, PortKind};
+use crate::graph::GraphState;
+use pulse_core::{
+    board::PinRequirements,
+    port::{DataType, PortDirection, PortKind},
+};
 use pulse_nodes::{
     catalog,
     definition::{ControlKind, DefaultValue, NodeKind, PortDefinition},
+    requirements::NodeRequirements,
 };
 use serde::Serialize;
+use tauri::State;
 
 #[derive(Serialize)]
 pub(crate) struct CatalogEntry {
@@ -14,6 +20,8 @@ pub(crate) struct CatalogEntry {
     category: CatalogCategory,
     pins: Vec<CatalogPin>,
     kind: NodeKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    requirements: Option<NodeRequirements>,
 }
 
 #[derive(Serialize)]
@@ -36,6 +44,8 @@ pub(crate) struct CatalogPin {
     max_connections: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     default_value: Option<DefaultValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pin_requirements: Option<PinRequirements>,
 }
 
 impl From<PortDefinition> for CatalogPin {
@@ -63,24 +73,33 @@ impl From<PortDefinition> for CatalogPin {
             show_control: port.show_control,
             max_connections: port.max_connections,
             default_value: port.default_value,
+            pin_requirements: port.pin_requirements,
         }
     }
 }
 
 #[tauri::command]
-pub(crate) fn get_node_catalog() -> Vec<CatalogEntry> {
-    catalog::definitions()
+pub(crate) fn get_node_catalog(state: State<'_, GraphState>) -> Result<Vec<CatalogEntry>, String> {
+    let board = state.board()?;
+    Ok(catalog::definitions()
+        .filter(|definition| {
+            definition
+                .requirements
+                .as_ref()
+                .is_none_or(|requirements| requirements.matches(board))
+        })
         .map(|definition| CatalogEntry {
             id: definition.id,
             title: definition.display_name,
             description: definition.description,
             icon: definition.icon,
             kind: definition.kind,
+            requirements: definition.requirements,
             category: CatalogCategory {
                 id: definition.category.id(),
                 title: definition.category.display_name(),
             },
             pins: definition.ports.into_iter().map(CatalogPin::from).collect(),
         })
-        .collect()
+        .collect())
 }

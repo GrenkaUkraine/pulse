@@ -13,6 +13,20 @@ pub enum Error {
         node_type: String,
     },
     DisabledNode(Uuid),
+    UnknownBoard(String),
+    UnsupportedNode {
+        node_id: Uuid,
+        board_id: String,
+    },
+    InvalidPin {
+        node_id: Uuid,
+        port_id: String,
+        pin: String,
+    },
+    UnresolvedPin {
+        node_id: Uuid,
+        port_id: String,
+    },
     InvalidPort {
         node_id: Uuid,
         port_id: String,
@@ -47,6 +61,29 @@ impl fmt::Display for Error {
             }
             Self::UnknownNodeType { node_id, node_type } => {
                 write!(formatter, "unknown type `{node_type}` on node `{node_id}`")
+            }
+            Self::UnknownBoard(id) => write!(formatter, "unknown board {id}"),
+            Self::UnsupportedNode { node_id, board_id } => {
+                write!(
+                    formatter,
+                    "node {node_id} is not supported by board {board_id}"
+                )
+            }
+            Self::InvalidPin {
+                node_id,
+                port_id,
+                pin,
+            } => {
+                write!(
+                    formatter,
+                    "pin {pin} is unavailable or incompatible with port {port_id} on node {node_id}"
+                )
+            }
+            Self::UnresolvedPin { node_id, port_id } => {
+                write!(
+                    formatter,
+                    "pin value for port {port_id} on node {node_id} cannot be resolved"
+                )
             }
             Self::DisabledNode(node_id) => {
                 write!(

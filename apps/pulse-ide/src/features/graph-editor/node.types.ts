@@ -1,3 +1,5 @@
+import type { PinMode } from "../project/project.types";
+
 export type DataPinType = "boolean" | "int" | "float" | "string" | "pin";
 export type PinType = "execution" | DataPinType;
 export type PinControlKind =
@@ -6,7 +8,17 @@ export type PinControlKind =
 	| "decimal"
 	| "text"
 	| "pin";
-export type PinValue = boolean | number | string;
+export type PinValue = boolean | number | string | { pin: string };
+
+export interface PinRequirements {
+	capabilities: string[];
+	modes: PinMode[];
+}
+
+export interface NodeRequirements {
+	backends: string[];
+	features: { all: string[]; any: string[] };
+}
 
 interface PinBase {
 	id: string;
@@ -24,6 +36,7 @@ export type NodePinDefinition =
 			defaultValue?: PinValue;
 			control?: PinControlKind;
 			showControl?: boolean;
+			pinRequirements?: PinRequirements;
 	  });
 
 export type NodeKind = "event" | "action" | "flow" | "value" | "logic";
@@ -36,6 +49,7 @@ export interface NodeDefinition {
 	kind: NodeKind;
 	category: { id: string; title: string };
 	pins: NodePinDefinition[];
+	requirements?: NodeRequirements;
 }
 
 export interface NodeInstance {

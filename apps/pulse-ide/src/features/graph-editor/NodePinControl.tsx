@@ -19,13 +19,23 @@ export default function NodePinControl({
 }: NodePinControlProps) {
 	const label = pin.title ?? pin.id;
 	if (pin.dataType === "execution") return null;
-	if (pin.dataType === "pin" || pin.control === "pin") {
+	if (pin.dataType === "pin") {
+		const requirements = pin.pinRequirements;
+		const options = pinOptions.filter(
+			(option) =>
+				!requirements ||
+				((requirements.modes.length === 0 ||
+					requirements.modes.includes(option.mode)) &&
+					requirements.capabilities.every((capability) =>
+						option.capabilities.includes(capability),
+					)),
+		);
 		return (
 			<PinControl
 				label={label}
-				value={typeof value === "number" ? value : undefined}
-				options={pinOptions}
-				onChange={onChange}
+				value={typeof value === "object" ? value.pin : undefined}
+				options={options}
+				onChange={(pin) => onChange({ pin })}
 			/>
 		);
 	}

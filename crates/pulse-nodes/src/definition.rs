@@ -1,4 +1,6 @@
+use crate::requirements::NodeRequirements;
 use pulse_core::{
+    board::PinRequirements,
     error::Error,
     node::{Node, NodePosition},
     port::{DataType, Port, PortDirection, PortKind},
@@ -38,6 +40,7 @@ pub struct PortDefinition {
     pub control: Option<ControlKind>,
     pub show_control: bool,
     pub max_connections: Option<usize>,
+    pub pin_requirements: Option<PinRequirements>,
 }
 
 #[derive(Debug, Serialize)]
@@ -49,6 +52,7 @@ pub struct NodeDefinition {
     pub description: &'static str,
     pub icon: &'static str,
     pub ports: Vec<PortDefinition>,
+    pub requirements: Option<NodeRequirements>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]

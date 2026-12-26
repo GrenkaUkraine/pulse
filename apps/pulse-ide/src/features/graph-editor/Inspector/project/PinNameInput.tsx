@@ -20,7 +20,7 @@ export default function PinNameInput({ pin }: { pin: BoardPin }) {
 				const value = draft.trim();
 				setDraft(value);
 				if (value !== name)
-					void mutate({ type: "setPinName", pin: pin.number, name: value });
+					void mutate({ type: "setPinName", pin: pin.id, name: value });
 			}}
 			onKeyDown={(event) => {
 				if (event.key === "Enter") event.currentTarget.blur();
