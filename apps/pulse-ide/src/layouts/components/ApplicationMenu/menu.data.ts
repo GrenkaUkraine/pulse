@@ -1,0 +1,154 @@
+import { Cog6ToothIcon, FolderOpenIcon } from "@heroicons/react/24/outline";
+import type { MenuDefinition } from "./menu.types";
+
+export const applicationMenus: MenuDefinition[] = [
+	{
+		id: "file",
+		label: "File",
+		items: [
+			{
+				type: "submenu",
+				id: "new",
+				label: "New",
+				items: [{ type: "item", id: "new-project", label: "Project..." }],
+			},
+			{
+				type: "item",
+				id: "open-project",
+				label: "Open Project...",
+				shortcut: "Ctrl+O",
+				icon: FolderOpenIcon,
+			},
+			{
+				type: "submenu",
+				id: "recent-projects",
+				label: "Recent Projects",
+				items: [
+					{
+						type: "item",
+						id: "no-recent-projects",
+						label: "No recent projects",
+						disabled: true,
+					},
+				],
+			},
+			{ type: "item", id: "close-project", label: "Close Project" },
+			{ type: "separator", id: "file-save" },
+			{
+				type: "item",
+				id: "save-project",
+				label: "Save Project",
+				shortcut: "Ctrl+S",
+			},
+			{
+				type: "item",
+				id: "save-all",
+				label: "Save All",
+				shortcut: "Ctrl+Shift+S",
+			},
+			{ type: "separator", id: "file-settings" },
+			{
+				type: "item",
+				id: "settings",
+				label: "Settings...",
+				icon: Cog6ToothIcon,
+			},
+			{ type: "separator", id: "file-exit" },
+			{ type: "item", id: "exit", label: "Exit" },
+		],
+	},
+	{
+		id: "edit",
+		label: "Edit",
+		items: [
+			{ type: "item", id: "undo", label: "Undo", shortcut: "Ctrl+Z" },
+			{ type: "item", id: "redo", label: "Redo", shortcut: "Ctrl+Shift+Z" },
+			{ type: "separator", id: "edit-clipboard" },
+			{ type: "item", id: "cut", label: "Cut", shortcut: "Ctrl+X" },
+			{ type: "item", id: "copy", label: "Copy", shortcut: "Ctrl+C" },
+			{ type: "item", id: "paste", label: "Paste", shortcut: "Ctrl+V" },
+			{ type: "item", id: "delete", label: "Delete", shortcut: "Delete" },
+			{ type: "separator", id: "edit-selection" },
+			{
+				type: "item",
+				id: "select-all",
+				label: "Select All",
+				shortcut: "Ctrl+A",
+			},
+		],
+	},
+	{
+		id: "view",
+		label: "View",
+		items: [
+			{
+				type: "submenu",
+				id: "tool-windows",
+				label: "Tool Windows",
+				items: [
+					{ type: "item", id: "node-palette", label: "Node Palette" },
+					{ type: "item", id: "inspector", label: "Inspector" },
+					{ type: "item", id: "output", label: "Output" },
+				],
+			},
+			{ type: "separator", id: "view-zoom" },
+			{ type: "item", id: "zoom-in", label: "Zoom In" },
+			{ type: "item", id: "zoom-out", label: "Zoom Out" },
+			{ type: "item", id: "fit-graph", label: "Fit Graph" },
+			{ type: "separator", id: "view-screen" },
+			{
+				type: "item",
+				id: "full-screen",
+				label: "Full Screen",
+				shortcut: "F11",
+			},
+		],
+	},
+	{
+		id: "navigate",
+		label: "Navigate",
+		items: [
+			{ type: "item", id: "search-nodes", label: "Search Nodes..." },
+			{ type: "item", id: "focus-graph", label: "Focus Graph" },
+			{ type: "separator", id: "navigate-nodes" },
+			{ type: "item", id: "next-node", label: "Next Node" },
+			{ type: "item", id: "previous-node", label: "Previous Node" },
+		],
+	},
+	{
+		id: "build",
+		label: "Build",
+		items: [
+			{ type: "item", id: "build-project", label: "Build Project" },
+			{ type: "item", id: "upload", label: "Upload to Board" },
+			{ type: "separator", id: "build-clean" },
+			{ type: "item", id: "clean-build", label: "Clean Build" },
+		],
+	},
+	{
+		id: "tools",
+		label: "Tools",
+		items: [
+			{ type: "item", id: "board-settings", label: "Board Settings..." },
+			{ type: "item", id: "serial-monitor", label: "Serial Monitor" },
+		],
+	},
+	{
+		id: "window",
+		label: "Window",
+		items: [
+			{ type: "item", id: "reset-layout", label: "Reset Layout" },
+			{ type: "separator", id: "window-panels" },
+			{ type: "item", id: "next-panel", label: "Next Panel" },
+		],
+	},
+	{
+		id: "help",
+		label: "Help",
+		items: [
+			{ type: "item", id: "documentation", label: "Documentation" },
+			{ type: "separator", id: "help-about" },
+			{ type: "item", id: "about", label: "About Pulse IDE" },
+		],
+	},
+];
