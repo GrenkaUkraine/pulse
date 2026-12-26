@@ -69,9 +69,14 @@ pub(crate) fn definitions() -> impl Iterator<Item = NodeDefinition> {
             icon: "arrow-down-tray",
             kind: NodeKind::Action,
             display_name: "Digital Read",
-            description: "Read the current digital level of a pin.",
+            description: "Read and capture the digital level of a pin when executed.",
             category: NodeCategory::Gpio,
-            ports: vec![int_input("pin", None), bool_output("value", None)],
+            ports: vec![
+                exec_input("exec_in"),
+                exec_output("exec_out"),
+                int_input("pin", None),
+                bool_output("value", None),
+            ],
         },
         NodeDefinition {
             id: "value.bool",
