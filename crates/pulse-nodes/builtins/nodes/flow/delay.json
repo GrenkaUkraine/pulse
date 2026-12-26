@@ -1,0 +1,38 @@
+{
+  "id": "flow.delay",
+  "title": "Delay",
+  "description": "Pause execution for the specified number of milliseconds.",
+  "category": "flow",
+  "kind": "action",
+  "icon": "clock",
+  "order": 3,
+  "pins": [
+    {
+      "id": "exec_in",
+      "direction": "input",
+      "dataType": "execution"
+    },
+    {
+      "id": "exec_out",
+      "direction": "output",
+      "dataType": "execution"
+    },
+    {
+      "id": "duration_ms",
+      "direction": "input",
+      "dataType": "int",
+      "title": "Duration (ms)",
+      "defaultValue": 1000,
+      "range": {
+        "min": 0,
+        "max": 4294967295
+      }
+    }
+  ],
+  "codegen": {
+    "behavior": "statement",
+    "entry": "exec_in",
+    "next": "exec_out",
+    "template": "templates/arduino/delay.cpp.tpl"
+  }
+}

@@ -8,7 +8,11 @@ use pulse_core::{
     project::PinMode,
     value::Value,
 };
-use pulse_nodes::{catalog, definition::NodeDefinition};
+use pulse_nodes::{
+    catalog,
+    codegen::{Codegen, EntryTarget},
+    definition::NodeDefinition,
+};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
@@ -32,8 +36,8 @@ pub fn validate(graph: &Graph) -> Result<ValidationResult, Error> {
         .ok_or_else(|| Error::UnknownBoard(graph.project().board_id().to_owned()))?;
     let mut nodes: Vec<_> = graph.nodes().collect();
     nodes.sort_by_key(|node| node.id());
-    let setup = find_entry(&nodes, "flow.setup")?;
-    let loop_entry = find_entry(&nodes, "flow.loop")?;
+    let setup = find_entry(&nodes, EntryTarget::Setup)?;
+    let loop_entry = find_entry(&nodes, EntryTarget::Loop)?;
     let mut execution = HashMap::<Uuid, Vec<&Connection>>::new();
     let mut data = HashMap::<Uuid, Vec<&Connection>>::new();
     let mut parents = HashMap::new();
@@ -79,15 +83,27 @@ pub fn validate(graph: &Graph) -> Result<ValidationResult, Error> {
     })
 }
 
-fn find_entry(nodes: &[&Node], node_type: &str) -> Result<Option<Uuid>, Error> {
+fn find_entry(nodes: &[&Node], target: EntryTarget) -> Result<Option<Uuid>, Error> {
     let ids: Vec<_> = nodes
         .iter()
-        .filter(|node| node.node_type() == node_type)
+        .filter(|node| {
+            let Some(definition) = catalog::find(node.node_type()) else {
+                return false;
+            };
+            matches!(
+                definition.codegen,
+                Codegen::Entry { target: entry_target, .. } if entry_target == target
+            )
+        })
         .map(|node| node.id())
         .collect();
     if ids.len() > 1 {
         return Err(Error::DuplicateEntryPoint {
-            node_type: node_type.to_owned(),
+            node_type: match target {
+                EntryTarget::Setup => "setup",
+                EntryTarget::Loop => "loop",
+            }
+            .to_owned(),
             node_ids: ids,
         });
     }
@@ -158,7 +174,7 @@ fn validate_node(
         });
     }
     for port in &definition.ports {
-        let actual = node.get_port(port.id).ok_or_else(|| Error::InvalidPort {
+        let actual = node.get_port(&port.id).ok_or_else(|| Error::InvalidPort {
             node_id: node.id(),
             port_id: port.id.to_owned(),
         })?;
@@ -173,9 +189,9 @@ fn validate_node(
             });
         }
         if port.kind == PortKind::Data
-            && !node.values().contains_key(port.id)
+            && !node.values().contains_key(&port.id)
             && ((port.direction == PortDirection::Input
-                && !connected_inputs.contains(&(node.id(), port.id)))
+                && !connected_inputs.contains(&(node.id(), port.id.as_str())))
                 || (port.direction == PortDirection::Output && port.default_value.is_some()))
         {
             return Err(Error::MissingValue {
@@ -305,7 +321,7 @@ fn validate_pins(
                 None
             }
         } else {
-            node.values().get(port.id)
+            node.values().get(&port.id)
         };
         let Some(Value::Pin(pin_id)) = value else {
             return Err(Error::UnresolvedPin {

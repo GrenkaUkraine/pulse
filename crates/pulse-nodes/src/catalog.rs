@@ -8,6 +8,7 @@ use std::fmt;
 #[derive(Debug)]
 pub enum CatalogError {
     UnknownNodeType(String),
+    InvalidFile { path: String, message: String },
     InvalidDefinition(Error),
 }
 
@@ -15,6 +16,7 @@ impl fmt::Display for CatalogError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownNodeType(id) => write!(formatter, "unknown node type: {id}"),
+            Self::InvalidFile { path, message } => write!(formatter, "{path}: {message}"),
             Self::InvalidDefinition(error) => write!(formatter, "invalid node definition: {error}"),
         }
     }
@@ -23,7 +25,7 @@ impl fmt::Display for CatalogError {
 impl std::error::Error for CatalogError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::UnknownNodeType(_) => None,
+            Self::UnknownNodeType(_) | Self::InvalidFile { .. } => None,
             Self::InvalidDefinition(error) => Some(error),
         }
     }
@@ -42,4 +44,8 @@ pub fn create(id: &str, position: NodePosition) -> Result<Node, CatalogError> {
         .ok_or_else(|| CatalogError::UnknownNodeType(id.to_owned()))?
         .instantiate(position)
         .map_err(CatalogError::InvalidDefinition)
+}
+
+pub fn template(path: &str) -> Option<&'static str> {
+    builtins::template(path)
 }

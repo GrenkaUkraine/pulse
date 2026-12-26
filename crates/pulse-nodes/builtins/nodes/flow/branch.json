@@ -1,0 +1,44 @@
+{
+  "id": "flow.branch",
+  "title": "Branch",
+  "description": "Choose an execution path based on a boolean condition.",
+  "category": "flow",
+  "kind": "flow",
+  "icon": "arrows-right-left",
+  "order": 2,
+  "pins": [
+    {
+      "id": "exec_in",
+      "direction": "input",
+      "dataType": "execution"
+    },
+    {
+      "id": "condition",
+      "direction": "input",
+      "dataType": "boolean",
+      "title": "Condition",
+      "defaultValue": false
+    },
+    {
+      "id": "true",
+      "direction": "output",
+      "dataType": "execution",
+      "title": "True"
+    },
+    {
+      "id": "false",
+      "direction": "output",
+      "dataType": "execution",
+      "title": "False"
+    }
+  ],
+  "codegen": {
+    "behavior": "branch",
+    "entry": "exec_in",
+    "condition": "condition",
+    "branches": {
+      "true": "true",
+      "false": "false"
+    }
+  }
+}

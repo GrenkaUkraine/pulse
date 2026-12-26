@@ -1,0 +1,21 @@
+{
+  "id": "flow.loop",
+  "title": "On Loop",
+  "description": "Repeat this execution chain continuously.",
+  "category": "flow",
+  "kind": "event",
+  "icon": "arrow-path",
+  "order": 1,
+  "pins": [
+    {
+      "id": "exec",
+      "direction": "output",
+      "dataType": "execution"
+    }
+  ],
+  "codegen": {
+    "behavior": "entry",
+    "target": "loop",
+    "next": "exec"
+  }
+}

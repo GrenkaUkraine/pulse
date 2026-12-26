@@ -1,0 +1,28 @@
+{
+  "id": "logic.not",
+  "title": "NOT",
+  "description": "Invert a boolean value.",
+  "category": "logic",
+  "kind": "logic",
+  "icon": "no-symbol",
+  "order": 0,
+  "pins": [
+    {
+      "id": "input",
+      "direction": "input",
+      "dataType": "boolean",
+      "title": "Input"
+    },
+    {
+      "id": "result",
+      "direction": "output",
+      "dataType": "boolean",
+      "title": "Result"
+    }
+  ],
+  "codegen": {
+    "behavior": "expression",
+    "output": "result",
+    "template": "templates/arduino/not.cpp.tpl"
+  }
+}

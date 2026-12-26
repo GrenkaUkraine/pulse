@@ -26,7 +26,7 @@ fn lists_and_finds_builtin_nodes() {
         ]
     );
     for id in ids {
-        assert_eq!(catalog::find(id).unwrap().id, id);
+        assert_eq!(catalog::find(&id).unwrap().id, id);
     }
     assert!(matches!(
         catalog::create("unknown", position()),
@@ -75,15 +75,12 @@ fn connects_builtin_nodes_in_a_graph() {
 #[test]
 fn exposes_categories_and_creates_an_integer_constant() {
     use pulse_core::port::{DataType, PortDirection, PortKind};
-    use pulse_nodes::definition::NodeCategory;
 
     let branch = catalog::find("flow.branch").unwrap();
-    assert_eq!(branch.category, NodeCategory::Flow);
     assert_eq!(branch.category.id(), "flow");
     assert_eq!(branch.category.display_name(), "Flow");
 
     let definition = catalog::find("value.int").unwrap();
-    assert_eq!(definition.category, NodeCategory::Values);
     assert_eq!(definition.category.id(), "values");
     assert_eq!(definition.category.display_name(), "Values");
 

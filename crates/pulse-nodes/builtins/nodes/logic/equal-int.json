@@ -1,0 +1,34 @@
+{
+  "id": "logic.equal_int",
+  "title": "Equal (Integer)",
+  "description": "Check whether two integers are equal.",
+  "category": "logic",
+  "kind": "logic",
+  "icon": "equals",
+  "order": 1,
+  "pins": [
+    {
+      "id": "a",
+      "direction": "input",
+      "dataType": "int",
+      "title": "A"
+    },
+    {
+      "id": "b",
+      "direction": "input",
+      "dataType": "int",
+      "title": "B"
+    },
+    {
+      "id": "result",
+      "direction": "output",
+      "dataType": "boolean",
+      "title": "Result"
+    }
+  ],
+  "codegen": {
+    "behavior": "expression",
+    "output": "result",
+    "template": "templates/arduino/equal-int.cpp.tpl"
+  }
+}

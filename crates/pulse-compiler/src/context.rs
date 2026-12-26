@@ -1,0 +1,309 @@
+use crate::{error::Error, template};
+use pulse_core::{
+    board::BoardDefinition,
+    graph::Graph,
+    port::{DataType, PortKind},
+    value::Value,
+};
+use pulse_nodes::{
+    catalog,
+    codegen::{Codegen, OutputStorage},
+    definition::NodeDefinition,
+};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use uuid::Uuid;
+
+#[derive(Clone)]
+pub(crate) struct Expression {
+    pub code: String,
+    pub value: Option<Value>,
+}
+
+pub(crate) struct Context<'a> {
+    pub graph: &'a Graph,
+    pub board: &'a BoardDefinition,
+    pub definitions: BTreeMap<Uuid, NodeDefinition>,
+    pub declarations: Vec<String>,
+    inputs: HashMap<(Uuid, String), (Uuid, String)>,
+    execution: HashMap<(Uuid, String), Uuid>,
+    expressions: HashMap<(Uuid, String), Expression>,
+    order: Vec<Uuid>,
+}
+
+impl<'a> Context<'a> {
+    pub fn new(
+        graph: &'a Graph,
+        board: &'a BoardDefinition,
+        nodes: &[Uuid],
+    ) -> Result<Self, Error> {
+        let definitions: BTreeMap<_, _> = nodes
+            .iter()
+            .map(|id| {
+                let node = graph.get_node(*id).unwrap();
+                (*id, catalog::find(node.node_type()).unwrap())
+            })
+            .collect();
+        let mut inputs = HashMap::new();
+        let mut execution = HashMap::new();
+        let mut incoming_execution = HashSet::new();
+        let mut dependencies: HashMap<_, usize> = nodes.iter().map(|id| (*id, 0)).collect();
+        let mut consumers = HashMap::<Uuid, Vec<Uuid>>::new();
+        for edge in graph.connections() {
+            if !definitions.contains_key(&edge.from_node())
+                || !definitions.contains_key(&edge.to_node())
+            {
+                continue;
+            }
+            let source = graph
+                .get_node(edge.from_node())
+                .unwrap()
+                .get_port(edge.from_port())
+                .unwrap();
+            let input = (edge.to_node(), edge.to_port().to_owned());
+            let output = (edge.from_node(), edge.from_port().to_owned());
+            match source.kind() {
+                PortKind::Data => {
+                    if inputs.insert(input, output).is_some() {
+                        return Err(Error::MultipleConnections {
+                            node_id: edge.to_node(),
+                            port_id: edge.to_port().to_owned(),
+                        });
+                    }
+                    *dependencies.get_mut(&edge.to_node()).unwrap() += 1;
+                    consumers
+                        .entry(edge.from_node())
+                        .or_default()
+                        .push(edge.to_node());
+                }
+                PortKind::Execution => {
+                    if execution.insert(output, edge.to_node()).is_some() {
+                        return Err(Error::MultipleConnections {
+                            node_id: edge.from_node(),
+                            port_id: edge.from_port().to_owned(),
+                        });
+                    }
+                    if !incoming_execution.insert(input) {
+                        return Err(Error::MultipleConnections {
+                            node_id: edge.to_node(),
+                            port_id: edge.to_port().to_owned(),
+                        });
+                    }
+                }
+            }
+        }
+        let mut ready: BTreeSet<_> = dependencies
+            .iter()
+            .filter_map(|(id, count)| (*count == 0).then_some(*id))
+            .collect();
+        let mut order = Vec::new();
+        while let Some(id) = ready.pop_first() {
+            order.push(id);
+            if let Some(nodes) = consumers.get(&id) {
+                for consumer in nodes {
+                    let count = dependencies.get_mut(consumer).unwrap();
+                    *count -= 1;
+                    if *count == 0 {
+                        ready.insert(*consumer);
+                    }
+                }
+            }
+        }
+        if order.len() != nodes.len() {
+            let node_id = nodes
+                .iter()
+                .find(|id| dependencies[id] > 0)
+                .copied()
+                .unwrap();
+            return Err(Error::Cycle {
+                node_id,
+                port_id: None,
+                kind: PortKind::Data,
+            });
+        }
+        let mut expressions = HashMap::new();
+        let mut declarations = Vec::new();
+        for (id, definition) in &definitions {
+            if let Codegen::Statement { outputs, .. } = &definition.codegen {
+                for (port_id, output) in outputs {
+                    let port = definition
+                        .ports
+                        .iter()
+                        .find(|port| port.id == *port_id)
+                        .unwrap();
+                    let data_type = port.data_type.as_ref().unwrap();
+                    let cpp_type = match data_type {
+                        DataType::Bool => "bool",
+                        DataType::Int => "int64_t",
+                        _ => {
+                            return Err(Error::UnsupportedDataType {
+                                node_id: *id,
+                                port_id: port_id.clone(),
+                                data_type: data_type.clone(),
+                            });
+                        }
+                    };
+                    match output.storage {
+                        OutputStorage::Temporary => {
+                            let name = format!("pulse_value_{}", declarations.len());
+                            declarations.push(format!("static {cpp_type} {name};"));
+                            expressions.insert(
+                                (*id, port_id.clone()),
+                                Expression {
+                                    code: name,
+                                    value: None,
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        Ok(Self {
+            graph,
+            board,
+            definitions,
+            declarations,
+            inputs,
+            execution,
+            expressions,
+            order,
+        })
+    }
+
+    pub fn prepare(&mut self) -> Result<(), Error> {
+        for id in &self.order {
+            let definition = &self.definitions[id];
+            for port in &definition.ports {
+                if let Some(range) = &port.range {
+                    let Some(Value::Int(value)) = self.input(*id, &port.id)?.value else {
+                        return Err(Error::UnresolvedRange {
+                            node_id: *id,
+                            port_id: port.id.clone(),
+                        });
+                    };
+                    if value < range.min || value > range.max {
+                        return Err(Error::ValueOutOfRange {
+                            node_id: *id,
+                            port_id: port.id.clone(),
+                            value,
+                            min: range.min,
+                            max: range.max,
+                        });
+                    }
+                }
+            }
+            if let Codegen::Expression { output, template } = &definition.codegen {
+                let code = self.render(*id, template)?;
+                let source = catalog::template(template).unwrap().trim();
+                let value = if let Some(parameter) = source
+                    .strip_prefix("{{")
+                    .and_then(|source| source.strip_suffix("}}"))
+                {
+                    match parameter.trim().split_once('.') {
+                        Some(("value", port)) => self.local_value(*id, port)?.value,
+                        Some(("input", port)) => self.input(*id, port)?.value,
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                self.expressions.insert(
+                    (*id, output.clone()),
+                    Expression {
+                        code: format!("({})", code.trim()),
+                        value,
+                    },
+                );
+            }
+        }
+        Ok(())
+    }
+
+    pub fn input(&self, node_id: Uuid, port_id: &str) -> Result<Expression, Error> {
+        if let Some(source) = self.inputs.get(&(node_id, port_id.to_owned())) {
+            self.expressions
+                .get(source)
+                .cloned()
+                .ok_or_else(|| Error::InvalidCodegen {
+                    node_id,
+                    message: format!("source of input {port_id} has no generated expression"),
+                })
+        } else {
+            self.local_value(node_id, port_id)
+        }
+    }
+
+    pub fn next(&self, node_id: Uuid, port_id: &str) -> Option<Uuid> {
+        self.execution.get(&(node_id, port_id.to_owned())).copied()
+    }
+
+    pub fn render(&self, node_id: Uuid, path: &str) -> Result<String, Error> {
+        let source = catalog::template(path).ok_or_else(|| Error::InvalidTemplate {
+            node_id,
+            path: path.to_owned(),
+            message: "template not found".to_owned(),
+        })?;
+        template::render(
+            node_id,
+            path,
+            source,
+            |namespace, port_id| match namespace {
+                "input" => Ok(self.input(node_id, port_id)?.code),
+                "value" => Ok(self.local_value(node_id, port_id)?.code),
+                "output" => self
+                    .expressions
+                    .get(&(node_id, port_id.to_owned()))
+                    .map(|expression| expression.code.clone())
+                    .ok_or_else(|| Error::InvalidCodegen {
+                        node_id,
+                        message: format!("output {port_id} has no allocated storage"),
+                    }),
+                _ => Err(Error::InvalidTemplate {
+                    node_id,
+                    path: path.to_owned(),
+                    message: format!("unknown namespace: {namespace}"),
+                }),
+            },
+        )
+    }
+
+    fn local_value(&self, node_id: Uuid, port_id: &str) -> Result<Expression, Error> {
+        let node = self.graph.get_node(node_id).unwrap();
+        let value = node
+            .values()
+            .get(port_id)
+            .ok_or_else(|| Error::MissingValue {
+                node_id,
+                port_id: port_id.to_owned(),
+            })?;
+        let code = match value {
+            Value::Bool(value) => value.to_string(),
+            Value::Int(i64::MIN) => "(-9223372036854775807LL - 1LL)".to_owned(),
+            Value::Int(value) => format!("{value}LL"),
+            Value::Pin(id) => self
+                .board
+                .pin(id)
+                .map(|pin| pin.code.clone())
+                .ok_or_else(|| Error::InvalidPin {
+                    node_id,
+                    port_id: port_id.to_owned(),
+                    pin: id.clone(),
+                })?,
+            Value::Float(_) | Value::String(_) => {
+                return Err(Error::UnsupportedDataType {
+                    node_id,
+                    port_id: port_id.to_owned(),
+                    data_type: node
+                        .get_port(port_id)
+                        .and_then(|port| port.data_type())
+                        .unwrap()
+                        .clone(),
+                });
+            }
+        };
+        Ok(Expression {
+            code,
+            value: Some(value.clone()),
+        })
+    }
+}

@@ -13,10 +13,10 @@ use tauri::State;
 
 #[derive(Serialize)]
 pub(crate) struct CatalogEntry {
-    id: &'static str,
-    title: &'static str,
-    description: &'static str,
-    icon: &'static str,
+    id: String,
+    title: String,
+    description: String,
+    icon: String,
     category: CatalogCategory,
     pins: Vec<CatalogPin>,
     kind: NodeKind,
@@ -26,18 +26,18 @@ pub(crate) struct CatalogEntry {
 
 #[derive(Serialize)]
 pub(crate) struct CatalogCategory {
-    id: &'static str,
-    title: &'static str,
+    id: String,
+    title: String,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CatalogPin {
-    id: &'static str,
+    id: String,
     direction: &'static str,
     data_type: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    title: Option<&'static str>,
+    title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     control: Option<ControlKind>,
     show_control: bool,
@@ -96,8 +96,8 @@ pub(crate) fn get_node_catalog(state: State<'_, GraphState>) -> Result<Vec<Catal
             kind: definition.kind,
             requirements: definition.requirements,
             category: CatalogCategory {
-                id: definition.category.id(),
-                title: definition.category.display_name(),
+                id: definition.category.id,
+                title: definition.category.title,
             },
             pins: definition.ports.into_iter().map(CatalogPin::from).collect(),
         })

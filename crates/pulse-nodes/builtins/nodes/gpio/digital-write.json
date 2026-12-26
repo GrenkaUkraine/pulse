@@ -1,0 +1,59 @@
+{
+  "id": "gpio.digital_write",
+  "title": "Digital Write",
+  "description": "Set a digital pin to HIGH or LOW.",
+  "category": "gpio",
+  "kind": "action",
+  "icon": "arrow-up-tray",
+  "order": 0,
+  "pins": [
+    {
+      "id": "exec_in",
+      "direction": "input",
+      "dataType": "execution"
+    },
+    {
+      "id": "exec_out",
+      "direction": "output",
+      "dataType": "execution"
+    },
+    {
+      "id": "pin",
+      "direction": "input",
+      "dataType": "pin",
+      "title": "Pin",
+      "showControl": true,
+      "pinRequirements": {
+        "capabilities": [
+          "digital.output"
+        ],
+        "modes": [
+          "output"
+        ]
+      }
+    },
+    {
+      "id": "value",
+      "direction": "input",
+      "dataType": "boolean",
+      "title": "Value",
+      "defaultValue": false
+    }
+  ],
+  "codegen": {
+    "behavior": "statement",
+    "entry": "exec_in",
+    "next": "exec_out",
+    "template": "templates/arduino/digital-write.cpp.tpl"
+  },
+  "requirements": {
+    "backends": [
+      "arduino"
+    ],
+    "features": {
+      "all": [
+        "gpio.digital"
+      ]
+    }
+  }
+}

@@ -1,0 +1,232 @@
+use crate::definition::{NodeDefinition, PortDefinition};
+use pulse_core::port::{DataType, PortDirection, PortKind};
+use serde::Deserialize;
+use std::collections::{BTreeMap, HashSet};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EntryTarget {
+    Setup,
+    Loop,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BranchOutputs {
+    #[serde(rename = "true")]
+    pub when_true: String,
+    #[serde(rename = "false")]
+    pub when_false: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OutputStorage {
+    Temporary,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutputDefinition {
+    pub storage: OutputStorage,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "behavior", rename_all = "lowercase", deny_unknown_fields)]
+pub enum Codegen {
+    Entry {
+        target: EntryTarget,
+        next: String,
+    },
+    Statement {
+        entry: String,
+        next: String,
+        template: String,
+        #[serde(default)]
+        outputs: BTreeMap<String, OutputDefinition>,
+    },
+    Expression {
+        output: String,
+        template: String,
+    },
+    Branch {
+        entry: String,
+        condition: String,
+        branches: BranchOutputs,
+    },
+}
+
+fn require_port<'a>(
+    node: &'a NodeDefinition,
+    id: &str,
+    kind: PortKind,
+    direction: PortDirection,
+) -> Result<&'a PortDefinition, String> {
+    node.ports
+        .iter()
+        .find(|port| port.id == id && port.kind == kind && port.direction == direction)
+        .ok_or_else(|| format!("codegen references missing or incompatible port: {id}"))
+}
+
+pub(crate) fn validate(node: &NodeDefinition, templates: &[(&str, &str)]) -> Result<(), String> {
+    let execution: Vec<&str>;
+    let template;
+    match &node.codegen {
+        Codegen::Entry { next, .. } => {
+            require_port(node, next, PortKind::Execution, PortDirection::Output)?;
+            execution = vec![next];
+            template = None;
+        }
+        Codegen::Statement {
+            entry,
+            next,
+            template: path,
+            outputs,
+        } => {
+            require_port(node, entry, PortKind::Execution, PortDirection::Input)?;
+            require_port(node, next, PortKind::Execution, PortDirection::Output)?;
+            for id in outputs.keys() {
+                require_port(node, id, PortKind::Data, PortDirection::Output)?;
+            }
+            for port in &node.ports {
+                if port.kind == PortKind::Data
+                    && port.direction == PortDirection::Output
+                    && !outputs.contains_key(&port.id)
+                {
+                    return Err(format!(
+                        "statement output has no storage definition: {}",
+                        port.id
+                    ));
+                }
+            }
+            execution = vec![entry, next];
+            template = Some(path);
+        }
+        Codegen::Expression {
+            output,
+            template: path,
+        } => {
+            require_port(node, output, PortKind::Data, PortDirection::Output)?;
+            if node
+                .ports
+                .iter()
+                .filter(|port| {
+                    port.kind == PortKind::Data && port.direction == PortDirection::Output
+                })
+                .count()
+                != 1
+            {
+                return Err("expression must have exactly one data output".to_owned());
+            }
+            execution = Vec::new();
+            template = Some(path);
+        }
+        Codegen::Branch {
+            entry,
+            condition,
+            branches,
+        } => {
+            require_port(node, entry, PortKind::Execution, PortDirection::Input)?;
+            let condition = require_port(node, condition, PortKind::Data, PortDirection::Input)?;
+            if condition.data_type != Some(DataType::Bool) {
+                return Err("branch condition must be boolean".to_owned());
+            }
+            require_port(
+                node,
+                &branches.when_true,
+                PortKind::Execution,
+                PortDirection::Output,
+            )?;
+            require_port(
+                node,
+                &branches.when_false,
+                PortKind::Execution,
+                PortDirection::Output,
+            )?;
+            if branches.when_true == branches.when_false {
+                return Err("branch outputs must be different".to_owned());
+            }
+            execution = vec![entry, &branches.when_true, &branches.when_false];
+            template = None;
+        }
+    }
+    for port in &node.ports {
+        if port.kind == PortKind::Execution && !execution.contains(&port.id.as_str()) {
+            return Err(format!(
+                "execution port is not used by codegen: {}",
+                port.id
+            ));
+        }
+        if port.kind == PortKind::Data
+            && port.direction == PortDirection::Output
+            && matches!(node.codegen, Codegen::Entry { .. } | Codegen::Branch { .. })
+        {
+            return Err("entry and branch cannot produce data outputs".to_owned());
+        }
+    }
+    if let Some(path) = template {
+        let source = templates
+            .iter()
+            .find(|(name, _)| *name == path)
+            .map(|(_, source)| *source)
+            .ok_or_else(|| format!("template not found: {path}"))?;
+        validate_template(node, source).map_err(|message| format!("{path}: {message}"))?;
+    }
+    Ok(())
+}
+
+fn validate_template(node: &NodeDefinition, mut source: &str) -> Result<(), String> {
+    if source.trim().is_empty() {
+        return Err("template must not be empty".to_owned());
+    }
+    let mut referenced_outputs = HashSet::new();
+    while let Some(start) = source.find("{{") {
+        if source[..start].contains("}}") {
+            return Err("unexpected closing template delimiter".to_owned());
+        }
+        source = &source[start + 2..];
+        let end = source
+            .find("}}")
+            .ok_or_else(|| "unclosed template parameter".to_owned())?;
+        let parameter = source[..end].trim();
+        let (namespace, id) = parameter
+            .split_once('.')
+            .ok_or_else(|| format!("invalid template parameter: {parameter}"))?;
+        match namespace {
+            "input" => {
+                require_port(node, id, PortKind::Data, PortDirection::Input)?;
+            }
+            "output" => {
+                referenced_outputs.insert(id.to_owned());
+                require_port(node, id, PortKind::Data, PortDirection::Output)?;
+                if !matches!(&node.codegen, Codegen::Statement { outputs, .. } if outputs.contains_key(id))
+                {
+                    return Err(format!("output has no temporary storage: {id}"));
+                }
+            }
+            "value" => {
+                let port = require_port(node, id, PortKind::Data, PortDirection::Output)?;
+                if !matches!(&node.codegen, Codegen::Expression { output, .. } if output == id)
+                    || port.default_value.is_none()
+                {
+                    return Err(format!("output has no local default value: {id}"));
+                }
+            }
+            _ => return Err(format!("unknown template namespace: {namespace}")),
+        }
+        source = &source[end + 2..];
+    }
+    if source.contains("}}") {
+        return Err("unexpected closing template delimiter".to_owned());
+    }
+    if let Codegen::Statement { outputs, .. } = &node.codegen {
+        for id in outputs.keys() {
+            if !referenced_outputs.contains(id) {
+                return Err(format!(
+                    "template does not reference its temporary output: {id}"
+                ));
+            }
+        }
+    }
+    Ok(())
+}

@@ -1,0 +1,64 @@
+{
+  "id": "gpio.digital_read",
+  "title": "Digital Read",
+  "description": "Read and capture the digital level of a pin when executed.",
+  "category": "gpio",
+  "kind": "action",
+  "icon": "arrow-down-tray",
+  "order": 1,
+  "pins": [
+    {
+      "id": "exec_in",
+      "direction": "input",
+      "dataType": "execution"
+    },
+    {
+      "id": "exec_out",
+      "direction": "output",
+      "dataType": "execution"
+    },
+    {
+      "id": "pin",
+      "direction": "input",
+      "dataType": "pin",
+      "title": "Pin",
+      "showControl": true,
+      "pinRequirements": {
+        "capabilities": [
+          "digital.input"
+        ],
+        "modes": [
+          "input",
+          "inputPullup"
+        ]
+      }
+    },
+    {
+      "id": "value",
+      "direction": "output",
+      "dataType": "boolean",
+      "title": "Value"
+    }
+  ],
+  "codegen": {
+    "behavior": "statement",
+    "entry": "exec_in",
+    "next": "exec_out",
+    "template": "templates/arduino/digital-read.cpp.tpl",
+    "outputs": {
+      "value": {
+        "storage": "temporary"
+      }
+    }
+  },
+  "requirements": {
+    "backends": [
+      "arduino"
+    ],
+    "features": {
+      "all": [
+        "gpio.digital"
+      ]
+    }
+  }
+}

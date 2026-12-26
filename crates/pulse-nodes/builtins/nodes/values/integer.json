@@ -1,0 +1,24 @@
+{
+  "id": "value.int",
+  "title": "Integer",
+  "description": "Provide a constant whole number.",
+  "category": "values",
+  "kind": "value",
+  "icon": "hashtag",
+  "order": 1,
+  "pins": [
+    {
+      "id": "value",
+      "direction": "output",
+      "dataType": "int",
+      "title": "Value",
+      "defaultValue": 0,
+      "showControl": true
+    }
+  ],
+  "codegen": {
+    "behavior": "expression",
+    "output": "value",
+    "template": "templates/arduino/integer.cpp.tpl"
+  }
+}

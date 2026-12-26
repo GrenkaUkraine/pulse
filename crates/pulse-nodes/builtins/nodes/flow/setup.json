@@ -1,0 +1,21 @@
+{
+  "id": "flow.setup",
+  "title": "On Setup",
+  "description": "Run once when the board starts.",
+  "category": "flow",
+  "kind": "event",
+  "icon": "bolt",
+  "order": 0,
+  "pins": [
+    {
+      "id": "exec",
+      "direction": "output",
+      "dataType": "execution"
+    }
+  ],
+  "codegen": {
+    "behavior": "entry",
+    "target": "setup",
+    "next": "exec"
+  }
+}

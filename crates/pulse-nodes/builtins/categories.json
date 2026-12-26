@@ -1,0 +1,18 @@
+[
+  {
+    "id": "flow",
+    "title": "Flow"
+  },
+  {
+    "id": "gpio",
+    "title": "GPIO"
+  },
+  {
+    "id": "values",
+    "title": "Values"
+  },
+  {
+    "id": "logic",
+    "title": "Logic"
+  }
+]

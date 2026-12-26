@@ -1,4 +1,4 @@
-use pulse_core::port::PortKind;
+use pulse_core::port::{DataType, PortKind};
 use std::fmt;
 use uuid::Uuid;
 
@@ -14,6 +14,36 @@ pub enum Error {
     },
     DisabledNode(Uuid),
     UnknownBoard(String),
+    UnsupportedBackend(String),
+    UnsupportedDataType {
+        node_id: Uuid,
+        port_id: String,
+        data_type: DataType,
+    },
+    InvalidCodegen {
+        node_id: Uuid,
+        message: String,
+    },
+    InvalidTemplate {
+        node_id: Uuid,
+        path: String,
+        message: String,
+    },
+    MultipleConnections {
+        node_id: Uuid,
+        port_id: String,
+    },
+    UnresolvedRange {
+        node_id: Uuid,
+        port_id: String,
+    },
+    ValueOutOfRange {
+        node_id: Uuid,
+        port_id: String,
+        value: i64,
+        min: i64,
+        max: i64,
+    },
     UnsupportedNode {
         node_id: Uuid,
         board_id: String,
@@ -61,6 +91,51 @@ impl fmt::Display for Error {
             }
             Self::UnknownNodeType { node_id, node_type } => {
                 write!(formatter, "unknown type `{node_type}` on node `{node_id}`")
+            }
+            Self::UnsupportedBackend(backend) => {
+                write!(formatter, "unsupported code generation backend: {backend}")
+            }
+            Self::UnsupportedDataType {
+                node_id,
+                port_id,
+                data_type,
+            } => {
+                write!(
+                    formatter,
+                    "type {data_type:?} on port {port_id} of node {node_id} is not supported by the generator"
+                )
+            }
+            Self::InvalidCodegen { node_id, message } => {
+                write!(formatter, "node {node_id}: {message}")
+            }
+            Self::InvalidTemplate {
+                node_id,
+                path,
+                message,
+            } => write!(formatter, "node {node_id}, template {path}: {message}"),
+            Self::MultipleConnections { node_id, port_id } => {
+                write!(
+                    formatter,
+                    "port {port_id} on node {node_id} requires a single connection for code generation"
+                )
+            }
+            Self::UnresolvedRange { node_id, port_id } => {
+                write!(
+                    formatter,
+                    "range of port {port_id} on node {node_id} cannot be checked for a non-constant value"
+                )
+            }
+            Self::ValueOutOfRange {
+                node_id,
+                port_id,
+                value,
+                min,
+                max,
+            } => {
+                write!(
+                    formatter,
+                    "value {value} on port {port_id} of node {node_id} must be between {min} and {max}"
+                )
             }
             Self::UnknownBoard(id) => write!(formatter, "unknown board {id}"),
             Self::UnsupportedNode { node_id, board_id } => {
