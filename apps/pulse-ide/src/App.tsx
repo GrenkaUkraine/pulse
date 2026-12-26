@@ -1,6 +1,5 @@
-import { useCatalogStore } from "./features/node-catalog/catalog.store";
-import "./App.css";
 import { useEffect, useState } from "react";
+import { useCatalogStore } from "./features/node-catalog/catalog.store";
 import LeftActivityBar from "./layouts/components/LeftActivityBar.tsx";
 import RightActivityBar from "./layouts/components/RightActivityBar.tsx";
 import StatusBar from "./layouts/components/StatusBar.tsx";

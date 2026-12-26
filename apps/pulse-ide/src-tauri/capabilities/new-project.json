@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "new-project",
+  "description": "Permissions for the New Project window",
+  "windows": [
+    "new-project"
+  ],
+  "permissions": [
+    "core:window:allow-close",
+    "core:path:default",
+    "dialog:allow-open"
+  ]
+}

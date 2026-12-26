@@ -12,7 +12,6 @@ export interface BoardPin {
 
 export interface ProjectSettings {
 	name: string;
-	description: string;
 	boardId: string;
 	boardName: string;
 	pins: BoardPin[];

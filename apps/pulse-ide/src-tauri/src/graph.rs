@@ -75,7 +75,6 @@ pub(crate) struct GraphSnapshot {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ProjectSnapshot {
     name: String,
-    description: String,
     board_id: &'static str,
     board_name: &'static str,
     pins: Vec<BoardPin>,
@@ -124,7 +123,6 @@ impl From<&EditorState> for GraphSnapshot {
         Self {
             project: ProjectSnapshot {
                 name: graph.name().to_owned(),
-                description: graph.project().description.clone(),
                 board_id: &board.id,
                 board_name: &board.name,
                 pins: board
@@ -176,9 +174,6 @@ pub(crate) enum GraphAction {
     },
     SetProjectName {
         name: String,
-    },
-    SetProjectDescription {
-        description: String,
     },
     SetPinMode {
         pin: String,
@@ -301,9 +296,6 @@ fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), String> {
         GraphAction::SetProjectName { name } => graph
             .set_project_name(name)
             .map_err(|error| error.to_string())?,
-        GraphAction::SetProjectDescription { description } => {
-            graph.set_project_description(description)
-        }
         GraphAction::SetPinMode { pin, mode } => graph
             .set_pin_mode(&pin, mode)
             .map_err(|error| error.to_string())?,

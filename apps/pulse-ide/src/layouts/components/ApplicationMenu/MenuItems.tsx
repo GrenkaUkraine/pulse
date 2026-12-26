@@ -15,12 +15,14 @@ interface MenuItemsProps {
 	items: MenuEntry[];
 	container: HTMLElement | null;
 	onClose: (restoreFocus?: boolean) => void;
+	onSelect: (id: string) => void;
 }
 
 export default function MenuItems({
 	items,
 	container,
 	onClose,
+	onSelect,
 }: MenuItemsProps) {
 	return items.map((item) => {
 		if (item.type === "separator") {
@@ -55,6 +57,7 @@ export default function MenuItems({
 								items={item.items}
 								container={container}
 								onClose={onClose}
+								onSelect={onSelect}
 							/>
 						</Menubar.SubContent>
 					</Menubar.Portal>
@@ -67,7 +70,10 @@ export default function MenuItems({
 				key={item.id}
 				className={menuItemClassName}
 				disabled={item.disabled}
-				onSelect={() => onClose(true)}
+				onSelect={(event) => {
+					event.preventDefault();
+					onSelect(item.id);
+				}}
 			>
 				<span className={menuIconClassName}>
 					{Icon && <Icon aria-hidden="true" className="size-4" />}

@@ -6,9 +6,13 @@ import { applicationMenus } from "./menu.data";
 
 interface ApplicationMenuProps {
 	onClose: (restoreFocus?: boolean) => void;
+	onSelect: (id: string) => void;
 }
 
-export default function ApplicationMenu({ onClose }: ApplicationMenuProps) {
+export default function ApplicationMenu({
+	onClose,
+	onSelect,
+}: ApplicationMenuProps) {
 	const [activeMenu, setActiveMenu] = useState("file");
 	const root = useRef<HTMLDivElement>(null);
 	const container = document.querySelector<HTMLElement>(".radix-themes");
@@ -63,6 +67,7 @@ export default function ApplicationMenu({ onClose }: ApplicationMenuProps) {
 									items={menu.items}
 									container={container}
 									onClose={onClose}
+									onSelect={onSelect}
 								/>
 							</Menubar.Content>
 						</Menubar.Portal>

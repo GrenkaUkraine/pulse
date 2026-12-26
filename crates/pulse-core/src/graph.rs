@@ -52,10 +52,6 @@ impl Graph {
         Ok(())
     }
 
-    pub fn set_project_description(&mut self, description: String) {
-        self.project.description = description;
-    }
-
     pub fn set_pin_name(&mut self, pin: &str, name: String) -> Result<(), Error> {
         self.project.set_pin_name(pin, name)
     }

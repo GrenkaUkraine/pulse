@@ -28,7 +28,6 @@ impl PinMode {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectSettings {
-    pub description: String,
     board_id: String,
     pins: BTreeMap<String, ProjectPin>,
 }
@@ -42,7 +41,6 @@ pub struct ProjectPin {
 impl Default for ProjectSettings {
     fn default() -> Self {
         Self {
-            description: String::new(),
             board_id: board::arduino_uno().id.clone(),
             pins: BTreeMap::new(),
         }

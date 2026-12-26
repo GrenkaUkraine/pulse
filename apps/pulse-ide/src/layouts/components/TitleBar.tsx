@@ -11,6 +11,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useRef, useState } from "react";
 import LogoPulse from "../../assets/LogoPulse.svg?react";
 import { useGraphStore } from "../../features/graph-editor/graph.store";
+import { openNewProjectWindow } from "../../features/project-creation/project-creation.api";
 import { ToolbarButton } from "../../shared/ui/ToolbarButton";
 import { ToolbarGroup } from "../../shared/ui/ToolbarGroup";
 import ApplicationMenu from "./ApplicationMenu/ApplicationMenu";
@@ -27,6 +28,14 @@ export default function TitleBar() {
 				menuButton.current?.focus({ preventScroll: true }),
 			);
 	}
+	function selectMenuItem(id: string) {
+		if (id === "new-project") {
+			closeMenu();
+			void openNewProjectWindow().catch(console.error);
+		} else {
+			closeMenu(true);
+		}
+	}
 	const canUndo = useGraphStore((state) => state.canUndo);
 	const canRedo = useGraphStore((state) => state.canRedo);
 	const mutate = useGraphStore((state) => state.mutate);
@@ -34,7 +43,7 @@ export default function TitleBar() {
 	return (
 		<div className="flex h-12 shrink-0 items-center">
 			{menuOpen ? (
-				<ApplicationMenu onClose={closeMenu} />
+				<ApplicationMenu onClose={closeMenu} onSelect={selectMenuItem} />
 			) : (
 				<ToolbarGroup>
 					<LogoPulse
