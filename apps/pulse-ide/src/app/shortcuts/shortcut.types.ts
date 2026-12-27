@@ -1,4 +1,5 @@
 export type ShortcutId =
+	| "upload"
 	| "build-project"
 	| "cancel-build"
 	| "prepare-project"

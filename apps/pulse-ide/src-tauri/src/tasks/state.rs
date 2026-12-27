@@ -14,13 +14,18 @@ use uuid::Uuid;
 pub(crate) enum TaskKind {
     Preparation,
     Build,
+    Upload,
 }
 
 impl TaskKind {
+    pub fn is_output(self) -> bool {
+        matches!(self, Self::Build | Self::Upload)
+    }
+
     fn destination(self) -> (&'static str, &'static str) {
         match self {
             Self::Preparation => ("project-preparation", "preparation-updated"),
-            Self::Build => ("main", "build-updated"),
+            Self::Build | Self::Upload => ("main", "build-updated"),
         }
     }
 }
@@ -43,6 +48,7 @@ pub(crate) struct TaskSnapshot {
     pub graph_id: Uuid,
     pub project_path: PathBuf,
     pub project_name: String,
+    pub upload_port: Option<String>,
     pub sequence: u64,
     pub generation: u64,
     pub status: TaskStatus,
@@ -83,7 +89,7 @@ impl TaskState {
     pub fn build_snapshot(&self) -> Result<Option<TaskSnapshot>, String> {
         if let Some(snapshot) = self
             .snapshot()?
-            .filter(|snapshot| snapshot.kind == TaskKind::Build)
+            .filter(|snapshot| snapshot.kind.is_output())
         {
             return Ok(Some(snapshot));
         }
@@ -118,10 +124,10 @@ impl TaskState {
             job.cancel.cancel();
             job.close_when_finished |= close;
             job.snapshot.status = TaskStatus::Cancelling;
-            job.snapshot.message = if kind == TaskKind::Build {
-                "Stopping build..."
-            } else {
-                "Stopping preparation..."
+            job.snapshot.message = match kind {
+                TaskKind::Build => "Stopping build...",
+                TaskKind::Upload => "Stopping upload...",
+                TaskKind::Preparation => "Stopping preparation...",
             }
             .to_owned();
             job.snapshot.sequence += 1;
@@ -170,7 +176,7 @@ impl Task {
         if let Some(line) = log {
             job.snapshot.logs.push_back(line);
             while job.snapshot.logs.len()
-                > if job.snapshot.kind == TaskKind::Build {
+                > if job.snapshot.kind.is_output() {
                     2000
                 } else {
                     400
@@ -204,19 +210,19 @@ impl Task {
         let (status, message) = match result {
             _ if cancelled => (
                 TaskStatus::Cancelled,
-                if job.snapshot.kind == TaskKind::Build {
-                    "Build cancelled."
-                } else {
-                    "Preparation cancelled. Your project has been kept."
+                match job.snapshot.kind {
+                    TaskKind::Build => "Build cancelled.",
+                    TaskKind::Upload => "Upload cancelled.",
+                    TaskKind::Preparation => "Preparation cancelled. Your project has been kept.",
                 }
                 .to_owned(),
             ),
             Ok(()) => (
                 TaskStatus::Ready,
-                if job.snapshot.kind == TaskKind::Build {
-                    "Build succeeded."
-                } else {
-                    "Project environment is ready."
+                match job.snapshot.kind {
+                    TaskKind::Build => "Build succeeded.",
+                    TaskKind::Upload => "Upload succeeded.",
+                    TaskKind::Preparation => "Project environment is ready.",
                 }
                 .to_owned(),
             ),
@@ -229,7 +235,7 @@ impl Task {
         job.snapshot.sequence += 1;
         let snapshot = job.snapshot.clone();
         let close = job.close_when_finished;
-        if snapshot.kind == TaskKind::Build
+        if snapshot.kind.is_output()
             && let Ok(mut last) = self.app.state::<TaskState>().last_build.lock()
         {
             *last = Some(snapshot.clone());

@@ -25,6 +25,7 @@ function changeHistory(type: "undo" | "redo") {
 }
 
 const commands: Partial<Record<ShortcutId, () => unknown>> = {
+	upload: () => useBuildStore.getState().start("upload"),
 	"build-project": () => useBuildStore.getState().start(),
 	"cancel-build": () => useBuildStore.getState().cancel(),
 	"prepare-project": () =>

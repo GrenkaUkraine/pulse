@@ -5,6 +5,13 @@ export function startProjectBuild(graphId: string): Promise<TaskSnapshot> {
 	return invoke("start_project_build", { graphId });
 }
 
+export function startProjectUpload(
+	graphId: string,
+	port: string,
+): Promise<TaskSnapshot> {
+	return invoke("start_project_upload", { graphId, port });
+}
+
 export function cancelProjectBuild(runId: string): Promise<void> {
 	return invoke("cancel_project_build", { runId });
 }

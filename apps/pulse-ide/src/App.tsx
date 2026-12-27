@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useApplicationShortcuts } from "./app/shortcuts/useApplicationShortcuts";
 import { useBuildStore } from "./features/build/build.store";
 import { useBuildEvents } from "./features/build/useBuildEvents";
+import { useSerialPorts } from "./features/devices/useSerialPorts";
 import { useCatalogStore } from "./features/node-catalog/catalog.store";
 import { useProjectEvents } from "./features/project/useProjectEvents";
 import LeftActivityBar from "./layouts/components/LeftActivityBar.tsx";
@@ -13,6 +14,7 @@ import WorkbenchLayout from "./layouts/WorkbenchLayout";
 export default function App() {
 	useProjectEvents();
 	useBuildEvents();
+	useSerialPorts();
 	useApplicationShortcuts();
 	const loadCatalog = useCatalogStore((state) => state.loadCatalog);
 	useEffect(() => {

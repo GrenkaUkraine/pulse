@@ -1,6 +1,11 @@
 import type { ShortcutDefinition, ShortcutId } from "./shortcut.types";
 
 export const defaultShortcuts: Record<ShortcutId, ShortcutDefinition> = {
+	upload: {
+		title: "Upload to Board",
+		bindings: [{ code: "KeyU", primary: true }],
+		allowInInput: true,
+	},
 	"build-project": {
 		title: "Build Project",
 		bindings: [{ code: "F9", primary: true }],

@@ -3,30 +3,40 @@ import {
 	isTaskRunning,
 	type TaskSnapshot,
 } from "../../shared/types/task.types";
+import { useDeviceStore } from "../devices/device.store";
 import {
 	useGraphStore,
 	waitForGraphActions,
 } from "../graph-editor/graph.store";
 import { commitActiveInput } from "../project/project.actions";
-import { cancelProjectBuild, startProjectBuild } from "./build.api";
+import {
+	cancelProjectBuild,
+	startProjectBuild,
+	startProjectUpload,
+} from "./build.api";
+
+type ProjectTaskKind = "build" | "upload";
 
 interface BuildState {
+	kind: ProjectTaskKind;
 	snapshot: TaskSnapshot | null;
 	starting: boolean;
 	error: string | null;
 	revealSequence: number;
 	accept: (snapshot: TaskSnapshot) => void;
-	start: () => Promise<boolean>;
+	start: (kind?: ProjectTaskKind) => Promise<boolean>;
 	cancel: () => Promise<void>;
 }
 
 export const useBuildStore = create<BuildState>((set, get) => ({
+	kind: "build",
 	snapshot: null,
 	starting: false,
 	error: null,
 	revealSequence: 0,
 	accept(snapshot) {
-		if (snapshot.kind !== "build") return;
+		if (snapshot.kind !== "build" && snapshot.kind !== "upload") return;
+		const kind = snapshot.kind;
 		set((state) => {
 			const current = state.snapshot;
 			if (
@@ -36,13 +46,14 @@ export const useBuildStore = create<BuildState>((set, get) => ({
 						current.sequence > snapshot.sequence))
 			)
 				return state;
-			return { snapshot, error: null };
+			return { snapshot, kind, error: null };
 		});
 	},
-	async start() {
+	async start(kind = "build") {
 		if (get().starting || isTaskRunning(get().snapshot)) return false;
 		set({
 			starting: true,
+			kind,
 			error: null,
 			snapshot: null,
 			revealSequence: get().revealSequence + 1,
@@ -55,7 +66,19 @@ export const useBuildStore = create<BuildState>((set, get) => ({
 				graph.openingProject ||
 				!graph.projectPath
 			)
-				throw new Error("Create or open a project before building");
+				throw new Error(
+					`Create or open a project before ${kind === "upload" ? "uploading" : "building"}`,
+				);
+			let port: string | null = null;
+			if (kind === "upload") {
+				port = useDeviceStore.getState().selectedPort;
+				await useDeviceStore.getState().refresh();
+				const devices = useDeviceStore.getState();
+				if (devices.status !== "ready")
+					throw new Error(devices.error ?? "Serial ports are unavailable");
+				if (!port || !devices.ports.some((item) => item.name === port))
+					throw new Error("Select an available serial port before uploading");
+			}
 			const moving = graph.nodes
 				.filter((node) => node.dragging)
 				.map(({ id, position }) => ({ id, position }));
@@ -73,10 +96,20 @@ export const useBuildStore = create<BuildState>((set, get) => ({
 				!current.projectPath
 			)
 				throw new Error("Project is unavailable");
-			get().accept(await startProjectBuild(current.graphId));
+			if (
+				current.graphId !== graph.graphId ||
+				current.projectPath !== graph.projectPath
+			)
+				throw new Error("The active project has changed");
+			if (kind === "upload") {
+				if (!port) throw new Error("Upload port is unavailable");
+				get().accept(await startProjectUpload(current.graphId, port));
+			} else {
+				get().accept(await startProjectBuild(current.graphId));
+			}
 			return true;
 		} catch (reason) {
-			console.error("Failed to start build:", reason);
+			console.error(`Failed to start ${kind}:`, reason);
 			set({ error: String(reason) });
 			return false;
 		} finally {
@@ -94,7 +127,7 @@ export const useBuildStore = create<BuildState>((set, get) => ({
 		try {
 			await cancelProjectBuild(snapshot.runId);
 		} catch (reason) {
-			console.error("Failed to cancel build:", reason);
+			console.error("Failed to cancel task:", reason);
 		}
 	},
 }));

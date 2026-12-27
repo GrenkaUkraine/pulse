@@ -93,9 +93,9 @@ pub(crate) async fn open_project_preparation_window(app: AppHandle) -> Result<()
             .map_err(|_| "Preparation state is unavailable".to_owned())?;
         if job
             .as_ref()
-            .is_some_and(|job| job.snapshot.running() && job.snapshot.kind == TaskKind::Build)
+            .is_some_and(|job| job.snapshot.running() && job.snapshot.kind.is_output())
         {
-            return Err("Wait for the build to finish or cancel it first".to_owned());
+            return Err("Wait for the current task to finish or cancel it first".to_owned());
         }
         if job.as_ref().is_some_and(|job| !job.snapshot.running()) {
             *job = None;

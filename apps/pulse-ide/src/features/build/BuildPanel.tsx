@@ -8,6 +8,8 @@ import { useBuildStore } from "./build.store";
 const emptyLogs: string[] = [];
 
 export default function BuildPanel() {
+	const kind = useBuildStore((state) => state.kind);
+	const taskLabel = kind === "upload" ? "Upload" : "Build";
 	const snapshot = useBuildStore((state) => state.snapshot);
 	const starting = useBuildStore((state) => state.starting);
 	const error = useBuildStore((state) => state.error);
@@ -30,7 +32,7 @@ export default function BuildPanel() {
 		<>
 			<div className="flex min-w-0 shrink-0 items-center gap-ui-3 border-b border-ui-border px-ui-3 py-ui-2">
 				<Text size="2" weight="medium">
-					Build
+					{taskLabel}
 				</Text>
 				{running && <Spinner size="1" className="shrink-0" />}
 				<Badge
@@ -52,15 +54,17 @@ export default function BuildPanel() {
 					title={error ?? snapshot?.message}
 				>
 					{snapshot
-						? [snapshot.projectName, snapshot.stage].join(" · ")
+						? [snapshot.projectName, snapshot.uploadPort, snapshot.stage]
+								.filter(Boolean)
+								.join(" · ")
 						: (error ?? "")}
 				</Text>
 				{running && (
 					<ToolbarButton
 						icon={StopIcon}
 						size="1"
-						aria-label="Cancel build"
-						title="Cancel build"
+						aria-label={`Cancel ${taskLabel.toLowerCase()}`}
+						title={`Cancel ${taskLabel.toLowerCase()}`}
 						onClick={() => void cancel()}
 						disabled={starting || !snapshot || snapshot.status === "cancelling"}
 					/>

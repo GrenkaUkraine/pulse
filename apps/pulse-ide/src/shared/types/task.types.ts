@@ -1,4 +1,4 @@
-export type TaskKind = "preparation" | "build";
+export type TaskKind = "preparation" | "build" | "upload";
 export type TaskStatus =
 	| "running"
 	| "cancelling"
@@ -12,6 +12,7 @@ export interface TaskSnapshot {
 	graphId: string;
 	projectPath: string;
 	projectName: string;
+	uploadPort: string | null;
 	sequence: number;
 	generation: number;
 	status: TaskStatus;

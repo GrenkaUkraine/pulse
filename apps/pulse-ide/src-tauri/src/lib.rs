@@ -1,4 +1,5 @@
 mod catalog;
+mod devices;
 mod graph;
 mod project;
 mod tasks;
@@ -17,6 +18,8 @@ pub fn run() {
             tasks::cancel_project_preparation,
             tasks::get_build_state,
             tasks::start_project_build,
+            tasks::start_project_upload,
+            devices::list_serial_ports,
             tasks::cancel_project_build,
             project::create_project,
             project::save_project,

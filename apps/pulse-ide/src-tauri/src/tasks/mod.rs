@@ -35,8 +35,14 @@ pub(crate) fn cancel_project_preparation(app: AppHandle, run_id: Uuid) -> Result
 
 #[tauri::command]
 pub(crate) fn cancel_project_build(app: AppHandle, run_id: Uuid) -> Result<(), String> {
-    app.state::<TaskState>()
-        .cancel(&app, Some(run_id), false, TaskKind::Build)
+    let state = app.state::<TaskState>();
+    if let Some(snapshot) = state
+        .snapshot()?
+        .filter(|snapshot| snapshot.run_id == run_id && snapshot.kind.is_output())
+    {
+        state.cancel(&app, Some(run_id), false, snapshot.kind)?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -47,7 +53,7 @@ pub(crate) async fn start_project_preparation(
     if app.get_webview_window("project-preparation").is_none() {
         return Err("Preparation window is unavailable".to_owned());
     }
-    start(app, TaskKind::Preparation, retry, None)
+    start(app, TaskKind::Preparation, retry, None, None)
 }
 
 #[tauri::command]
@@ -58,7 +64,22 @@ pub(crate) async fn start_project_build(
     if app.get_webview_window("project-preparation").is_some() {
         return Err("Close the project preparation window before building".to_owned());
     }
-    start(app, TaskKind::Build, true, Some(graph_id))
+    start(app, TaskKind::Build, true, Some(graph_id), None)
+}
+
+#[tauri::command]
+pub(crate) async fn start_project_upload(
+    app: AppHandle,
+    graph_id: Uuid,
+    port: String,
+) -> Result<TaskSnapshot, String> {
+    if app.get_webview_window("project-preparation").is_some() {
+        return Err("Close the project preparation window before uploading".to_owned());
+    }
+    if port.trim().is_empty() {
+        return Err("Select an upload port first".to_owned());
+    }
+    start(app, TaskKind::Upload, true, Some(graph_id), Some(port))
 }
 
 fn start(
@@ -66,6 +87,7 @@ fn start(
     kind: TaskKind,
     retry: bool,
     graph_id: Option<Uuid>,
+    upload_port: Option<String>,
 ) -> Result<TaskSnapshot, String> {
     let (graph, project_path) = app.state::<GraphState>().project_context()?;
     if graph_id.is_some_and(|id| id != graph.id()) {
@@ -87,7 +109,8 @@ fn start(
         if let Some(job) = state.as_ref() {
             let same = job.snapshot.kind == kind
                 && job.snapshot.graph_id == graph.id()
-                && job.snapshot.project_path == project_path;
+                && job.snapshot.project_path == project_path
+                && job.snapshot.upload_port == upload_port;
             if job.snapshot.running() {
                 if same {
                     return Ok(job.snapshot.clone());
@@ -106,14 +129,15 @@ fn start(
             graph_id: graph.id(),
             project_path: project_path.clone(),
             project_name: graph.name().to_owned(),
+            upload_port: upload_port.clone(),
             sequence: 0,
             generation: GENERATION.fetch_add(1, Ordering::Relaxed),
             status: TaskStatus::Running,
             stage: "Starting".to_owned(),
-            message: if kind == TaskKind::Build {
-                "Starting build..."
-            } else {
-                "Preparing project..."
+            message: match kind {
+                TaskKind::Build => "Starting build...",
+                TaskKind::Upload => "Starting upload...",
+                TaskKind::Preparation => "Preparing project...",
             }
             .to_owned(),
             logs: VecDeque::new(),
@@ -138,6 +162,16 @@ fn start(
         let result = tauri::async_runtime::spawn_blocking(move || {
             let cancel = worker.cancel.clone();
             match kind {
+                TaskKind::Upload => pulse_platformio::upload(
+                    &graph,
+                    &project_path,
+                    &cache_root,
+                    upload_port
+                        .as_deref()
+                        .ok_or_else(|| "Upload port is unavailable".to_owned())?,
+                    cancel,
+                    move |event| worker.progress(event),
+                ),
                 TaskKind::Preparation => pulse_platformio::prepare(
                     &graph,
                     &project_path,

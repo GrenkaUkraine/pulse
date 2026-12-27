@@ -28,7 +28,7 @@ export default function BuildOutput({ runId, logs, error }: BuildOutputProps) {
 			}}
 			className="min-h-0 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all p-ui-3 font-mono text-xs text-ui-muted"
 		>
-			{[logs.length ? logs.join("\n") : "Build output will appear here.", error]
+			{[logs.length ? logs.join("\n") : "Output will appear here.", error]
 				.filter(Boolean)
 				.join("\n")}
 		</pre>

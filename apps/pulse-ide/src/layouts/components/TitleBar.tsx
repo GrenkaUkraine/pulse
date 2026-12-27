@@ -14,6 +14,8 @@ import { useShortcutStore } from "../../app/shortcuts/shortcut.store";
 import { getShortcutLabel } from "../../app/shortcuts/shortcut.utils";
 import LogoPulse from "../../assets/LogoPulse.svg?react";
 import { useBuildStore } from "../../features/build/build.store";
+import { useDeviceStore } from "../../features/devices/device.store";
+import SerialPortSelector from "../../features/devices/SerialPortSelector";
 import { useGraphStore } from "../../features/graph-editor/graph.store";
 import { isTaskRunning } from "../../shared/types/task.types";
 import { ToolbarButton } from "../../shared/ui/ToolbarButton";
@@ -40,6 +42,12 @@ export default function TitleBar() {
 	const undoShortcut = getShortcutLabel(bindings.undo);
 	const redoShortcut = getShortcutLabel(bindings.redo);
 	const buildShortcut = getShortcutLabel(bindings["build-project"]);
+	const uploadShortcut = getShortcutLabel(bindings.upload);
+	const portConnected = useDeviceStore(
+		(state) =>
+			state.status === "ready" &&
+			state.ports.some((port) => port.name === state.selectedPort),
+	);
 	const buildRunning = useBuildStore(
 		(state) => state.starting || isTaskRunning(state.snapshot),
 	);
@@ -94,6 +102,7 @@ export default function TitleBar() {
 				{!menuOpen && (
 					<>
 						<ToolbarGroup>
+							<SerialPortSelector />
 							<ToolbarButton
 								icon={CubeIcon}
 								aria-label="Build"
@@ -104,6 +113,15 @@ export default function TitleBar() {
 							<ToolbarButton
 								icon={ArrowUpTrayIcon}
 								aria-label="Upload"
+								title={
+									portConnected
+										? uploadShortcut
+											? `Upload (${uploadShortcut})`
+											: "Upload"
+										: "Select a connected upload port"
+								}
+								disabled={!canBuild || buildRunning || !portConnected}
+								onClick={() => runApplicationCommand("upload")}
 								variant="classic"
 								color="crimson"
 							/>
