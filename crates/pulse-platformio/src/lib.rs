@@ -1,4 +1,5 @@
 mod download;
+mod monitor;
 mod paths;
 mod ports;
 mod process;
@@ -6,6 +7,7 @@ mod runtime;
 mod task;
 mod workspace;
 
+pub use monitor::SerialMonitor;
 pub use ports::{SerialPortInfo, serial_ports};
 use pulse_core::graph::Graph;
 use std::{

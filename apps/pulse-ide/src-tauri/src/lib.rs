@@ -2,6 +2,7 @@ mod catalog;
 mod devices;
 mod graph;
 mod project;
+mod serial_monitor;
 mod tasks;
 mod windows;
 
@@ -10,6 +11,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(graph::GraphState::default())
         .manage(tasks::TaskState::default())
+        .manage(serial_monitor::SerialMonitorState::default())
         .invoke_handler(tauri::generate_handler![
             windows::open_new_project_window,
             windows::open_project_preparation_window,
@@ -20,6 +22,10 @@ pub fn run() {
             tasks::start_project_build,
             tasks::start_project_upload,
             devices::list_serial_ports,
+            serial_monitor::get_serial_monitor_state,
+            serial_monitor::start_serial_monitor,
+            serial_monitor::stop_serial_monitor,
+            serial_monitor::clear_serial_monitor,
             tasks::cancel_project_build,
             project::create_project,
             project::save_project,

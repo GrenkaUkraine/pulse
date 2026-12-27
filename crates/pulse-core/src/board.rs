@@ -7,8 +7,15 @@ pub struct BoardDefinition {
     pub id: String,
     pub name: String,
     pub target: BoardTarget,
+    pub serial: BoardSerial,
     pub features: Vec<String>,
     pub pins: Vec<BoardPin>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardSerial {
+    pub baud_rate: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

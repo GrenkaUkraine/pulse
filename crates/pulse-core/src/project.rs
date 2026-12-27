@@ -30,6 +30,8 @@ impl PinMode {
 pub struct ProjectSettings {
     board_id: String,
     pins: BTreeMap<String, ProjectPin>,
+    #[serde(default)]
+    serial_baud_rate: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -43,6 +45,7 @@ impl Default for ProjectSettings {
         Self {
             board_id: board::arduino_uno().id.clone(),
             pins: BTreeMap::new(),
+            serial_baud_rate: None,
         }
     }
 }
@@ -55,7 +58,25 @@ impl ProjectSettings {
         Ok(Self {
             board_id: board_id.to_owned(),
             pins: BTreeMap::new(),
+            serial_baud_rate: None,
         })
+    }
+
+    pub fn serial_baud_rate(&self) -> Option<u32> {
+        self.serial_baud_rate
+    }
+
+    pub fn resolved_serial_baud_rate(&self) -> u32 {
+        self.serial_baud_rate
+            .unwrap_or_else(|| self.board().expect("valid project board").serial.baud_rate)
+    }
+
+    pub fn set_serial_baud_rate(&mut self, baud_rate: Option<u32>) -> Result<(), Error> {
+        if baud_rate == Some(0) {
+            return Err(Error::InvalidBaudRate);
+        }
+        self.serial_baud_rate = baud_rate;
+        Ok(())
     }
 
     pub fn board_id(&self) -> &str {
@@ -137,6 +158,9 @@ impl ProjectSettings {
     pub(crate) fn validate(&self) -> Result<(), String> {
         if self.board().is_none() {
             return Err(Error::UnknownBoard(self.board_id.clone()).to_string());
+        }
+        if self.serial_baud_rate == Some(0) {
+            return Err(Error::InvalidBaudRate.to_string());
         }
         for (pin, settings) in &self.pins {
             self.check_pin(pin, settings.mode)

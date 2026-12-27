@@ -14,6 +14,8 @@ export interface ProjectSettings {
 	name: string;
 	boardId: string;
 	boardName: string;
+	serialBaudRate: number | null;
+	defaultSerialBaudRate: number;
 	pins: BoardPin[];
 }
 

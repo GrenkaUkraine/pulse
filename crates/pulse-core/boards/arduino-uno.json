@@ -1,6 +1,9 @@
 {
   "id": "arduino.uno",
   "name": "Arduino Uno",
+  "serial": {
+    "baudRate": 9600
+  },
   "target": {
     "backend": "arduino",
     "fqbn": "arduino:avr:uno",

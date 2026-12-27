@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Mutex,
 };
-use tauri::State;
+use tauri::{Manager, State};
 use uuid::Uuid;
 
 pub(crate) struct GraphState(Mutex<EditorState>);
@@ -60,8 +60,13 @@ impl GraphState {
     }
 
     pub(crate) fn project_context(&self) -> Result<(Graph, PathBuf), String> {
-        let editor = self.0.lock().map_err(|_| "Graph state is unavailable".to_owned())?;
-        let path = editor.project_path.clone()
+        let editor = self
+            .0
+            .lock()
+            .map_err(|_| "Graph state is unavailable".to_owned())?;
+        let path = editor
+            .project_path
+            .clone()
             .ok_or_else(|| "Create or open a project first".to_owned())?;
         Ok((editor.graph.clone(), path))
     }
@@ -136,6 +141,8 @@ pub(crate) struct ProjectSnapshot {
     board_id: &'static str,
     board_name: &'static str,
     pins: Vec<BoardPin>,
+    serial_baud_rate: Option<u32>,
+    default_serial_baud_rate: u32,
 }
 
 #[derive(Serialize)]
@@ -194,6 +201,8 @@ impl From<&Graph> for GraphSnapshot {
                 name: graph.name().to_owned(),
                 board_id: &board.id,
                 board_name: &board.name,
+                serial_baud_rate: graph.project().serial_baud_rate(),
+                default_serial_baud_rate: board.serial.baud_rate,
                 pins: board
                     .pins
                     .iter()
@@ -237,6 +246,9 @@ pub(crate) struct NodeMove {
     rename_all_fields = "camelCase"
 )]
 pub(crate) enum GraphAction {
+    SetSerialBaudRate {
+        baud_rate: Option<u32>,
+    },
     SetPinName {
         pin: String,
         name: String,
@@ -306,11 +318,22 @@ pub(crate) fn get_graph(state: State<'_, GraphState>) -> Result<GraphSnapshot, S
 pub(crate) fn apply_graph_action(
     action: GraphAction,
     state: State<'_, GraphState>,
+    app: tauri::AppHandle,
 ) -> Result<GraphSnapshot, String> {
+    let serial = app.state::<crate::serial_monitor::SerialMonitorState>();
+    let _control = if matches!(
+        action,
+        GraphAction::SetSerialBaudRate { .. } | GraphAction::Undo | GraphAction::Redo
+    ) {
+        Some(serial.lock()?)
+    } else {
+        None
+    };
     let mut editor = state
         .0
         .lock()
         .map_err(|_| "Graph state is unavailable".to_owned())?;
+    let previous_baud_rate = editor.graph.project().resolved_serial_baud_rate();
     match action {
         GraphAction::Undo => {
             if let Some(previous) = editor.undo.pop_back() {
@@ -339,11 +362,20 @@ pub(crate) fn apply_graph_action(
             }
         }
     }
-    Ok(GraphSnapshot::from(&*editor))
+    let changed = previous_baud_rate != editor.graph.project().resolved_serial_baud_rate();
+    let snapshot = GraphSnapshot::from(&*editor);
+    drop(editor);
+    if changed {
+        serial.stop(&app)?;
+    }
+    Ok(snapshot)
 }
 
 fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), String> {
     match action {
+        GraphAction::SetSerialBaudRate { baud_rate } => graph
+            .set_serial_baud_rate(baud_rate)
+            .map_err(|error| error.to_string())?,
         GraphAction::SetLabel { node_id, label } => {
             let label = if label.trim().is_empty() {
                 None

@@ -21,6 +21,7 @@ export interface GraphSnapshot {
 }
 
 export type GraphAction =
+	| { type: "setSerialBaudRate"; baudRate: number | null }
 	| { type: "setPinName"; pin: string; name: string }
 	| { type: "setProjectName"; name: string }
 	| { type: "setPinMode"; pin: string; mode: PinMode }

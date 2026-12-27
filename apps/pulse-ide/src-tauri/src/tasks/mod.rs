@@ -89,6 +89,12 @@ fn start(
     graph_id: Option<Uuid>,
     upload_port: Option<String>,
 ) -> Result<TaskSnapshot, String> {
+    let serial = app.state::<crate::serial_monitor::SerialMonitorState>();
+    let _control = if kind == TaskKind::Upload {
+        Some(serial.lock()?)
+    } else {
+        None
+    };
     let (graph, project_path) = app.state::<GraphState>().project_context()?;
     if graph_id.is_some_and(|id| id != graph.id()) {
         return Err("The active project has changed".to_owned());
@@ -161,6 +167,13 @@ fn start(
         let worker = task.clone();
         let result = tauri::async_runtime::spawn_blocking(move || {
             let cancel = worker.cancel.clone();
+            if kind == TaskKind::Upload {
+                let serial = worker
+                    .app
+                    .state::<crate::serial_monitor::SerialMonitorState>();
+                let _control = serial.lock()?;
+                serial.stop(&worker.app)?;
+            }
             match kind {
                 TaskKind::Upload => pulse_platformio::upload(
                     &graph,

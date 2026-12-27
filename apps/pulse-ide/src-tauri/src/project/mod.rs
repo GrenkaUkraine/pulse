@@ -131,9 +131,12 @@ pub(crate) async fn create_project(
         .map_err(|error| error.to_string())?;
     let handle = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
+        let serial = handle.state::<crate::serial_monitor::SerialMonitorState>();
+        let _control = serial.lock()?;
         handle
             .state::<GraphState>()
-            .create_project(&name, &location, &board_id)
+            .create_project(&name, &location, &board_id)?;
+        serial.reset(&handle)
     })
     .await;
     let _ = window.set_closable(true);
@@ -153,7 +156,13 @@ pub(crate) async fn save_project(app: AppHandle, graph_id: Uuid) -> Result<(), S
 
 #[tauri::command]
 pub(crate) async fn open_project(app: AppHandle, path: PathBuf) -> Result<GraphSnapshot, String> {
-    tauri::async_runtime::spawn_blocking(move || app.state::<GraphState>().open_project(&path))
-        .await
-        .map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        let serial = app.state::<crate::serial_monitor::SerialMonitorState>();
+        let _control = serial.lock()?;
+        let snapshot = app.state::<GraphState>().open_project(&path)?;
+        serial.reset(&app)?;
+        Ok(snapshot)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }

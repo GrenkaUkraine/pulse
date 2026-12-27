@@ -3,6 +3,7 @@ import {
 	useGraphStore,
 	waitForGraphActions,
 } from "../features/graph-editor/graph.store";
+import { useOutputStore } from "../features/output/output.store";
 import {
 	openProjectFromFile,
 	saveCurrentProject,
@@ -24,7 +25,11 @@ function changeHistory(type: "undo" | "redo") {
 		void state.mutate({ type });
 }
 
-const commands: Partial<Record<ShortcutId, () => unknown>> = {
+type ApplicationCommandId = ShortcutId | "serial-monitor" | "output";
+
+const commands: Partial<Record<ApplicationCommandId, () => unknown>> = {
+	"serial-monitor": () => useOutputStore.getState().show("serial-monitor"),
+	output: () => useOutputStore.getState().show("build"),
 	upload: () => useBuildStore.getState().start("upload"),
 	"build-project": () => useBuildStore.getState().start(),
 	"cancel-build": () => useBuildStore.getState().cancel(),
@@ -56,7 +61,7 @@ export function hasApplicationCommand(id: string): boolean {
 
 export function runApplicationCommand(id: string): boolean {
 	if (!hasApplicationCommand(id)) return false;
-	const command = commands[id as ShortcutId];
+	const command = commands[id as ApplicationCommandId];
 	if (!command) return false;
 	try {
 		void Promise.resolve(command()).catch(console.error);

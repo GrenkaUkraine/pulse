@@ -17,6 +17,7 @@ pub enum Error {
     InputPortAlreadyConnected,
     ExecutionOutputAlreadyConnected,
     PortsLocked,
+    InvalidBaudRate,
     UnknownBoard(String),
     InvalidBoardPin(String),
     UndeclaredPin(String),
@@ -56,6 +57,9 @@ impl fmt::Display for Error {
                 write!(formatter, "pin {pin} must be declared in project settings")
             }
             Self::InvalidBoardPin(pin) => write!(formatter, "board pin {pin} does not exist"),
+            Self::InvalidBaudRate => {
+                formatter.write_str("serial baud rate must be greater than zero")
+            }
             Self::PortsLocked => {
                 formatter.write_str("node ports cannot be changed after adding the node to a graph")
             }

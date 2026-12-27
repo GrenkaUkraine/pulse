@@ -11,6 +11,8 @@ struct ProjectFile {
     format_version: u32,
     name: String,
     board_id: String,
+    #[serde(default)]
+    serial_baud_rate: Option<u32>,
     pins: BTreeMap<String, ProjectPin>,
     graph: ProjectGraph,
 }
@@ -30,6 +32,7 @@ impl From<&Graph> for ProjectFile {
             format_version: 1,
             name: graph.name().to_owned(),
             board_id: graph.project().board_id().to_owned(),
+            serial_baud_rate: graph.project().serial_baud_rate(),
             pins: graph
                 .project()
                 .pins()
@@ -55,6 +58,9 @@ impl ProjectFile {
         let mut graph = Graph::with_board(self.name, &self.board_id)
             .map_err(|error| error.to_string())?
             .with_id(self.graph.id);
+        graph
+            .set_serial_baud_rate(self.serial_baud_rate)
+            .map_err(|error| error.to_string())?;
         let board = graph.project().board().expect("valid project board");
         for (id, pin) in self.pins {
             if pin.name.as_ref().is_some_and(|name| name.trim().is_empty()) {

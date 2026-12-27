@@ -1,5 +1,10 @@
-import { WalletIcon, WrenchScrewdriverIcon } from "@heroicons/react/24/outline";
 import {
+	CommandLineIcon,
+	WalletIcon,
+	WrenchScrewdriverIcon,
+} from "@heroicons/react/24/outline";
+import {
+	CommandLineIcon as CommandLineIconFilled,
 	WalletIcon as WalletIconFilled,
 	WrenchScrewdriverIcon as WrenchScrewdriverIconFilled,
 } from "@heroicons/react/24/solid";
@@ -9,6 +14,8 @@ import { ToolbarGroup } from "../../shared/ui/ToolbarGroup.tsx";
 interface LeftActivityBarProps {
 	nodesOpen: boolean;
 	outputOpen: boolean;
+	serialMonitorOpen: boolean;
+	onToggleSerialMonitor: () => void;
 	onToggleNodes: () => void;
 	onToggleOutput: () => void;
 }
@@ -16,6 +23,8 @@ interface LeftActivityBarProps {
 export default function LeftActivityBar({
 	nodesOpen,
 	outputOpen,
+	serialMonitorOpen,
+	onToggleSerialMonitor,
 	onToggleNodes,
 	onToggleOutput,
 }: LeftActivityBarProps) {
@@ -37,6 +46,14 @@ export default function LeftActivityBar({
 					aria-label="Output"
 					active={outputOpen}
 					onClick={onToggleOutput}
+				/>
+				<ToolbarButton
+					icon={CommandLineIcon}
+					activeIcon={CommandLineIconFilled}
+					aria-label="Serial Monitor"
+					title="Serial Monitor"
+					active={serialMonitorOpen}
+					onClick={onToggleSerialMonitor}
 				/>
 			</ToolbarGroup>
 		</div>

@@ -67,6 +67,10 @@ impl Graph {
         Ok(())
     }
 
+    pub fn set_serial_baud_rate(&mut self, baud_rate: Option<u32>) -> Result<(), Error> {
+        self.project.set_serial_baud_rate(baud_rate)
+    }
+
     pub fn set_pin_name(&mut self, pin: &str, name: String) -> Result<(), Error> {
         self.project.set_pin_name(pin, name)
     }
