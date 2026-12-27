@@ -6,7 +6,7 @@ interface CatalogState {
 	definitions: NodeDefinition[];
 	status: "idle" | "loading" | "ready" | "error";
 	error: string | null;
-	loadCatalog: () => Promise<void>;
+	loadCatalog: (reload?: boolean) => Promise<void>;
 }
 
 let loading: Promise<void> | undefined;
@@ -15,8 +15,8 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
 	definitions: [],
 	status: "idle",
 	error: null,
-	loadCatalog() {
-		if (get().status === "ready") return Promise.resolve();
+	loadCatalog(reload = false) {
+		if (!reload && get().status === "ready") return Promise.resolve();
 		if (loading) return loading;
 		set({ status: "loading", error: null });
 		loading = getNodeCatalog()

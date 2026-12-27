@@ -31,6 +31,16 @@ impl Graph {
         })
     }
 
+    pub fn with_board(name: impl Into<String>, board_id: &str) -> Result<Self, Error> {
+        let mut graph = Self::new(name)?;
+        graph.project = ProjectSettings::new(board_id)?;
+        Ok(graph)
+    }
+
+    pub fn id(&self) -> Uuid {
+        self.id
+    }
+
     pub fn add_node(&mut self, node: Node) -> Result<(), Error> {
         if self.nodes.contains_key(&node.id()) {
             return Err(Error::DuplicateId(node.id().to_string()));

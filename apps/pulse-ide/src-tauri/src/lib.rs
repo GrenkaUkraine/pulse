@@ -1,5 +1,6 @@
 mod catalog;
 mod graph;
+mod project;
 mod windows;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -8,6 +9,7 @@ pub fn run() {
         .manage(graph::GraphState::default())
         .invoke_handler(tauri::generate_handler![
             windows::open_new_project_window,
+            project::create_project,
             catalog::get_node_catalog,
             graph::get_graph,
             graph::apply_graph_action

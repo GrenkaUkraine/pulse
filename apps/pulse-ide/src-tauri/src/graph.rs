@@ -4,6 +4,7 @@ use pulse_nodes::catalog;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, VecDeque},
+    path::{Path, PathBuf},
     sync::Mutex,
 };
 use tauri::State;
@@ -12,6 +13,24 @@ use uuid::Uuid;
 pub(crate) struct GraphState(Mutex<EditorState>);
 
 impl GraphState {
+    pub(crate) fn create_project(
+        &self,
+        name: &str,
+        location: &Path,
+        board_id: &str,
+    ) -> Result<(), String> {
+        let mut editor = self
+            .0
+            .lock()
+            .map_err(|_| "Graph state is unavailable".to_owned())?;
+        let (graph, path) = crate::project::create(name, location, board_id)?;
+        editor.graph = graph;
+        editor.project_path = Some(path);
+        editor.undo.clear();
+        editor.redo.clear();
+        Ok(())
+    }
+
     pub(crate) fn board(&self) -> Result<&'static BoardDefinition, String> {
         let editor = self
             .0
@@ -27,6 +46,7 @@ impl GraphState {
 
 struct EditorState {
     graph: Graph,
+    project_path: Option<PathBuf>,
     undo: VecDeque<Graph>,
     redo: Vec<Graph>,
 }
@@ -35,6 +55,7 @@ impl Default for GraphState {
     fn default() -> Self {
         Self(Mutex::new(EditorState {
             graph: Graph::new("Untitled").expect("valid graph name"),
+            project_path: None,
             undo: VecDeque::new(),
             redo: Vec::new(),
         }))
@@ -64,9 +85,11 @@ pub(crate) struct GraphConnection {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct GraphSnapshot {
+    id: Uuid,
+    project_path: Option<PathBuf>,
     project: ProjectSnapshot,
-    nodes: Vec<NodeInstance>,
-    edges: Vec<GraphConnection>,
+    pub(crate) nodes: Vec<NodeInstance>,
+    pub(crate) edges: Vec<GraphConnection>,
     can_undo: bool,
     can_redo: bool,
 }
@@ -93,7 +116,16 @@ pub(crate) struct BoardPin {
 
 impl From<&EditorState> for GraphSnapshot {
     fn from(state: &EditorState) -> Self {
-        let graph = &state.graph;
+        let mut snapshot = Self::from(&state.graph);
+        snapshot.project_path = state.project_path.clone();
+        snapshot.can_undo = !state.undo.is_empty();
+        snapshot.can_redo = !state.redo.is_empty();
+        snapshot
+    }
+}
+
+impl From<&Graph> for GraphSnapshot {
+    fn from(graph: &Graph) -> Self {
         let board = graph.project().board().expect("valid project board");
         let mut nodes: Vec<_> = graph
             .nodes()
@@ -121,6 +153,8 @@ impl From<&EditorState> for GraphSnapshot {
             })
             .collect();
         Self {
+            id: graph.id(),
+            project_path: None,
             project: ProjectSnapshot {
                 name: graph.name().to_owned(),
                 board_id: &board.id,
@@ -149,8 +183,8 @@ impl From<&EditorState> for GraphSnapshot {
             },
             nodes,
             edges,
-            can_undo: !state.undo.is_empty(),
-            can_redo: !state.redo.is_empty(),
+            can_undo: false,
+            can_redo: false,
         }
     }
 }

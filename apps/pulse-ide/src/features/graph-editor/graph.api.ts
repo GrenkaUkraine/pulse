@@ -11,6 +11,8 @@ export interface GraphConnection {
 }
 
 export interface GraphSnapshot {
+	id: string;
+	projectPath: string | null;
 	project: ProjectSettings;
 	nodes: NodeInstance[];
 	edges: GraphConnection[];

@@ -10,7 +10,10 @@ import { HeartIcon } from "@heroicons/react/24/solid";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useRef, useState } from "react";
 import LogoPulse from "../../assets/LogoPulse.svg?react";
-import { useGraphStore } from "../../features/graph-editor/graph.store";
+import {
+	useGraphStore,
+	waitForGraphActions,
+} from "../../features/graph-editor/graph.store";
 import { openNewProjectWindow } from "../../features/project-creation/project-creation.api";
 import { ToolbarButton } from "../../shared/ui/ToolbarButton";
 import { ToolbarGroup } from "../../shared/ui/ToolbarGroup";
@@ -31,7 +34,9 @@ export default function TitleBar() {
 	function selectMenuItem(id: string) {
 		if (id === "new-project") {
 			closeMenu();
-			void openNewProjectWindow().catch(console.error);
+			void waitForGraphActions()
+				.then(openNewProjectWindow)
+				.catch(console.error);
 		} else {
 			closeMenu(true);
 		}

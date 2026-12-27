@@ -24,6 +24,7 @@ const defaultEdgeOptions = { type: "pulse" };
 export default function GraphEditor() {
 	const [miniMapOpen, setMiniMapOpen] = useState(true);
 	const { cutting, handlers } = useWireCutting();
+	const graphId = useGraphStore((state) => state.graphId);
 	const nodes = useGraphStore((state) => state.nodes);
 	const edges = useGraphStore((state) => state.edges);
 	const onNodesChange = useGraphStore((state) => state.onNodesChange);
@@ -117,6 +118,7 @@ export default function GraphEditor() {
 				className={cutting ? "h-full pulse-wire-cutting" : "h-full"}
 			>
 				<ReactFlow
+					key={graphId}
 					className="pulse-graph"
 					proOptions={{ hideAttribution: true }}
 					nodes={nodes}

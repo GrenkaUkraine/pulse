@@ -48,6 +48,16 @@ impl Default for ProjectSettings {
 }
 
 impl ProjectSettings {
+    pub fn new(board_id: &str) -> Result<Self, Error> {
+        if board::find(board_id).is_none() {
+            return Err(Error::UnknownBoard(board_id.to_owned()));
+        }
+        Ok(Self {
+            board_id: board_id.to_owned(),
+            pins: BTreeMap::new(),
+        })
+    }
+
     pub fn board_id(&self) -> &str {
         &self.board_id
     }

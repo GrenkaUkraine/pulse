@@ -8,6 +8,7 @@
   "permissions": [
     "core:window:allow-close",
     "core:path:default",
-    "dialog:allow-open"
+    "dialog:allow-open",
+    "dialog:allow-message"
   ]
 }

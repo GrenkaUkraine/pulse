@@ -20,6 +20,8 @@ import type { NodeInstance } from "./node.types";
 import type { PulseNodeType } from "./PulseNode";
 
 interface GraphState {
+	graphId: string | null;
+	projectPath: string | null;
 	project: ProjectSettings | null;
 	nodes: PulseNodeType[];
 	edges: Edge[];
@@ -27,7 +29,7 @@ interface GraphState {
 	canRedo: boolean;
 	pending: number;
 	status: "idle" | "loading" | "ready" | "error";
-	loadGraph: () => Promise<void>;
+	loadGraph: (reload?: boolean) => Promise<void>;
 	mutate: (action: GraphAction) => Promise<boolean>;
 	onNodesChange: (changes: NodeChange<PulseNodeType>[]) => void;
 	onEdgesChange: (changes: EdgeChange[]) => void;
@@ -43,6 +45,10 @@ const pendingPositions = new Map<
 	string,
 	{ position: NodeInstance["position"]; sequence: number }
 >();
+
+export async function waitForGraphActions(): Promise<void> {
+	await queue;
+}
 
 function applySnapshot(snapshot: GraphSnapshot) {
 	const definitions = useCatalogStore.getState().definitions;
@@ -91,6 +97,8 @@ function applySnapshot(snapshot: GraphSnapshot) {
 	}
 	latestSnapshot = snapshot;
 	useGraphStore.setState({
+		graphId: snapshot.id,
+		projectPath: snapshot.projectPath,
 		project: snapshot.project,
 		nodes,
 		edges,
@@ -101,6 +109,8 @@ function applySnapshot(snapshot: GraphSnapshot) {
 }
 
 export const useGraphStore = create<GraphState>((set, get) => ({
+	graphId: null,
+	projectPath: null,
 	project: null,
 	nodes: [],
 	edges: [],
@@ -108,18 +118,25 @@ export const useGraphStore = create<GraphState>((set, get) => ({
 	canRedo: false,
 	pending: 0,
 	status: "idle",
-	async loadGraph() {
-		if (get().status === "loading" || get().status === "ready") return;
+	async loadGraph(reload = false) {
+		if (!reload && (get().status === "loading" || get().status === "ready"))
+			return;
 		set({ status: "loading" });
 		const job = queue.then(async () => {
 			try {
-				await useCatalogStore.getState().loadCatalog();
+				await useCatalogStore.getState().loadCatalog(reload);
 				if (useCatalogStore.getState().status !== "ready") {
 					throw new Error(
 						useCatalogStore.getState().error ?? "Catalog is unavailable",
 					);
 				}
-				applySnapshot(await getGraph());
+				const snapshot = await getGraph();
+				if (reload) {
+					pendingConnections.clear();
+					pendingPositions.clear();
+					confirmedIds.clear();
+				}
+				applySnapshot(snapshot);
 			} catch (reason) {
 				console.error("Failed to load graph:", reason);
 				set({ status: "error" });
