@@ -1,0 +1,60 @@
+{
+  "id": "serial.read",
+  "title": "Serial Read (Byte)",
+  "description": "Read one serial byte without waiting. Value is 0-255, or -1 when no byte is available. Received indicates whether a byte was read.",
+  "category": "serial",
+  "kind": "action",
+  "icon": "arrow-down-tray",
+  "order": 4,
+  "pins": [
+    {
+      "id": "exec_in",
+      "direction": "input",
+      "dataType": "execution"
+    },
+    {
+      "id": "exec_out",
+      "direction": "output",
+      "dataType": "execution"
+    },
+    {
+      "id": "value",
+      "direction": "output",
+      "dataType": "int",
+      "title": "Value"
+    },
+    {
+      "id": "received",
+      "direction": "output",
+      "dataType": "boolean",
+      "title": "Received"
+    }
+  ],
+  "codegen": {
+    "behavior": "statement",
+    "entry": "exec_in",
+    "next": "exec_out",
+    "template": "templates/arduino/serial-read.cpp.tpl",
+    "outputs": {
+      "value": {
+        "storage": "temporary"
+      },
+      "received": {
+        "storage": "temporary"
+      }
+    },
+    "setup": [
+      "templates/arduino/serial-begin.cpp.tpl"
+    ]
+  },
+  "requirements": {
+    "backends": [
+      "arduino"
+    ],
+    "features": {
+      "all": [
+        "serial"
+      ]
+    }
+  }
+}

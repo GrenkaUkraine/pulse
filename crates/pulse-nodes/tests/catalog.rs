@@ -22,6 +22,8 @@ fn lists_and_finds_builtin_nodes() {
             "serial.print",
             "serial.print_int",
             "serial.print_bool",
+            "serial.available",
+            "serial.read",
             "value.bool",
             "value.int",
             "value.string",

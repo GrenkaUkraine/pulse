@@ -1,0 +1,60 @@
+{
+  "id": "serial.available",
+  "title": "Serial Available",
+  "description": "Capture the number of buffered serial bytes and whether any data is available when executed.",
+  "category": "serial",
+  "kind": "action",
+  "icon": "arrow-down-tray",
+  "order": 3,
+  "pins": [
+    {
+      "id": "exec_in",
+      "direction": "input",
+      "dataType": "execution"
+    },
+    {
+      "id": "exec_out",
+      "direction": "output",
+      "dataType": "execution"
+    },
+    {
+      "id": "count",
+      "direction": "output",
+      "dataType": "int",
+      "title": "Byte count"
+    },
+    {
+      "id": "available",
+      "direction": "output",
+      "dataType": "boolean",
+      "title": "Data available"
+    }
+  ],
+  "codegen": {
+    "behavior": "statement",
+    "entry": "exec_in",
+    "next": "exec_out",
+    "template": "templates/arduino/serial-available.cpp.tpl",
+    "outputs": {
+      "count": {
+        "storage": "temporary"
+      },
+      "available": {
+        "storage": "temporary"
+      }
+    },
+    "setup": [
+      "templates/arduino/serial-begin.cpp.tpl"
+    ]
+  },
+  "requirements": {
+    "backends": [
+      "arduino"
+    ],
+    "features": {
+      "all": [
+        "serial"
+      ]
+    }
+  }
+}
