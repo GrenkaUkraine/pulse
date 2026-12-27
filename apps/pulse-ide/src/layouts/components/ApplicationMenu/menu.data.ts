@@ -126,7 +126,12 @@ export const applicationMenus: MenuDefinition[] = [
 		id: "build",
 		label: "Build",
 		items: [
-			{ type: "item", id: "build-project", label: "Build Project" },
+			{
+				type: "item",
+				id: "build-project",
+				label: "Build Project",
+				shortcut: "build-project",
+			},
 			{ type: "item", id: "upload", label: "Upload to Board" },
 			{ type: "separator", id: "build-clean" },
 			{ type: "item", id: "clean-build", label: "Clean Build" },

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useApplicationShortcuts } from "./app/shortcuts/useApplicationShortcuts";
+import { useBuildStore } from "./features/build/build.store";
+import { useBuildEvents } from "./features/build/useBuildEvents";
 import { useCatalogStore } from "./features/node-catalog/catalog.store";
 import { useProjectEvents } from "./features/project/useProjectEvents";
 import LeftActivityBar from "./layouts/components/LeftActivityBar.tsx";
@@ -10,6 +12,7 @@ import WorkbenchLayout from "./layouts/WorkbenchLayout";
 
 export default function App() {
 	useProjectEvents();
+	useBuildEvents();
 	useApplicationShortcuts();
 	const loadCatalog = useCatalogStore((state) => state.loadCatalog);
 	useEffect(() => {
@@ -18,6 +21,10 @@ export default function App() {
 	const [nodesOpen, setNodesOpen] = useState(true);
 	const [inspectorOpen, setInspectorOpen] = useState(true);
 	const [outputOpen, setOutputOpen] = useState(true);
+	const buildReveal = useBuildStore((state) => state.revealSequence);
+	useEffect(() => {
+		if (buildReveal > 0) setOutputOpen(true);
+	}, [buildReveal]);
 
 	return (
 		<main className="flex h-screen flex-col overflow-hidden bg-linear-to-br from-ui-accent-10/15 bg-ui-background">

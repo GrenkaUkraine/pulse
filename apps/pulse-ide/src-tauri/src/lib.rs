@@ -1,20 +1,23 @@
 mod catalog;
 mod graph;
 mod project;
-mod preparation;
+mod tasks;
 mod windows;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(graph::GraphState::default())
-        .manage(preparation::PreparationState::default())
+        .manage(tasks::TaskState::default())
         .invoke_handler(tauri::generate_handler![
             windows::open_new_project_window,
             windows::open_project_preparation_window,
-            preparation::get_preparation_state,
-            preparation::start_project_preparation,
-            preparation::cancel_project_preparation,
+            tasks::get_preparation_state,
+            tasks::start_project_preparation,
+            tasks::cancel_project_preparation,
+            tasks::get_build_state,
+            tasks::start_project_build,
+            tasks::cancel_project_build,
             project::create_project,
             project::save_project,
             project::open_project,

@@ -1,3 +1,4 @@
+import { useBuildStore } from "../features/build/build.store";
 import {
 	useGraphStore,
 	waitForGraphActions,
@@ -24,6 +25,8 @@ function changeHistory(type: "undo" | "redo") {
 }
 
 const commands: Partial<Record<ShortcutId, () => unknown>> = {
+	"build-project": () => useBuildStore.getState().start(),
+	"cancel-build": () => useBuildStore.getState().cancel(),
 	"prepare-project": () =>
 		waitForGraphActions().then(openProjectPreparationWindow),
 	"new-project": () => waitForGraphActions().then(openNewProjectWindow),

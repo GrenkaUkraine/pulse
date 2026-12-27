@@ -1,13 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { PreparationSnapshot } from "./preparation.types";
+import type { TaskSnapshot } from "../../shared/types/task.types";
 
 export function openProjectPreparationWindow(): Promise<void> {
 	return invoke("open_project_preparation_window");
 }
 
-export function startProjectPreparation(
-	retry = false,
-): Promise<PreparationSnapshot> {
+export function startProjectPreparation(retry = false): Promise<TaskSnapshot> {
 	return invoke("start_project_preparation", { retry });
 }
 

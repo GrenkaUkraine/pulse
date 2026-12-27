@@ -3,7 +3,7 @@ import { selectProjectFile } from "./project.api";
 
 let selectingProject = false;
 
-function commitActiveInput() {
+export function commitActiveInput() {
 	const active = document.activeElement;
 	if (
 		active instanceof HTMLElement &&

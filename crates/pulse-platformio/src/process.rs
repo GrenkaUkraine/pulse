@@ -98,6 +98,7 @@ pub(crate) fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
         .env("PIP_NO_INPUT", "1")
         .env("PLATFORMIO_SETTING_ENABLE_TELEMETRY", "No")
         .env("PLATFORMIO_SETTING_CHECK_PLATFORMIO_INTERVAL", "0")
+        .env("PLATFORMIO_NO_ANSI", "true")
         .env("NO_COLOR", "1")
         .env("TERM", "dumb");
     #[cfg(windows)]
@@ -129,7 +130,7 @@ pub(crate) fn run(
         Err(error) => {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(format!("Cannot manage installer process: {error}"));
+            return Err(format!("Cannot manage process: {error}"));
         }
     };
     let (sender, receiver) = mpsc::channel();
@@ -156,7 +157,7 @@ pub(crate) fn run(
         match child.try_wait() {
             Ok(Some(status)) => break Ok(status),
             Ok(None) => thread::sleep(Duration::from_millis(100)),
-            Err(error) => break Err(format!("Cannot wait for installer: {error}")),
+            Err(error) => break Err(format!("Cannot wait for process: {error}")),
         }
     };
     drop(group);

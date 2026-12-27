@@ -13,7 +13,9 @@ import { runApplicationCommand } from "../../app/application.commands";
 import { useShortcutStore } from "../../app/shortcuts/shortcut.store";
 import { getShortcutLabel } from "../../app/shortcuts/shortcut.utils";
 import LogoPulse from "../../assets/LogoPulse.svg?react";
+import { useBuildStore } from "../../features/build/build.store";
 import { useGraphStore } from "../../features/graph-editor/graph.store";
+import { isTaskRunning } from "../../shared/types/task.types";
 import { ToolbarButton } from "../../shared/ui/ToolbarButton";
 import { ToolbarGroup } from "../../shared/ui/ToolbarGroup";
 import ApplicationMenu from "./ApplicationMenu/ApplicationMenu";
@@ -37,6 +39,16 @@ export default function TitleBar() {
 	const bindings = useShortcutStore((state) => state.bindings);
 	const undoShortcut = getShortcutLabel(bindings.undo);
 	const redoShortcut = getShortcutLabel(bindings.redo);
+	const buildShortcut = getShortcutLabel(bindings["build-project"]);
+	const buildRunning = useBuildStore(
+		(state) => state.starting || isTaskRunning(state.snapshot),
+	);
+	const canBuild = useGraphStore(
+		(state) =>
+			Boolean(state.projectPath) &&
+			state.status === "ready" &&
+			!state.openingProject,
+	);
 	const canUndo = useGraphStore((state) => state.canUndo);
 	const canRedo = useGraphStore((state) => state.canRedo);
 	const mutate = useGraphStore((state) => state.mutate);
@@ -82,7 +94,13 @@ export default function TitleBar() {
 				{!menuOpen && (
 					<>
 						<ToolbarGroup>
-							<ToolbarButton icon={CubeIcon} aria-label="Build" />
+							<ToolbarButton
+								icon={CubeIcon}
+								aria-label="Build"
+								title={buildShortcut ? `Build (${buildShortcut})` : "Build"}
+								disabled={!canBuild || buildRunning}
+								onClick={() => runApplicationCommand("build-project")}
+							/>
 							<ToolbarButton
 								icon={ArrowUpTrayIcon}
 								aria-label="Upload"

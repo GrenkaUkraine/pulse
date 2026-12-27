@@ -1,16 +1,16 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
+import type { TaskSnapshot } from "../../shared/types/task.types";
 import {
 	cancelProjectPreparation,
 	startProjectPreparation,
 } from "./preparation.api";
-import type { PreparationSnapshot } from "./preparation.types";
 
 export function usePreparation() {
-	const [snapshot, setSnapshot] = useState<PreparationSnapshot | null>(null);
+	const [snapshot, setSnapshot] = useState<TaskSnapshot | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [retrying, setRetrying] = useState(false);
-	const accept = useCallback((next: PreparationSnapshot) => {
+	const accept = useCallback((next: TaskSnapshot) => {
 		setSnapshot((current) => {
 			if (
 				current &&
@@ -27,7 +27,7 @@ export function usePreparation() {
 		let disposed = false;
 		let unlisten: UnlistenFn | undefined;
 		async function connect() {
-			const stop = await listen<PreparationSnapshot>(
+			const stop = await listen<TaskSnapshot>(
 				"preparation-updated",
 				(event) => {
 					if (!disposed) accept(event.payload);

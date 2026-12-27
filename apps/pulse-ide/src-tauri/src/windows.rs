@@ -1,4 +1,7 @@
-use crate::{graph::GraphState, preparation::PreparationState};
+use crate::{
+    graph::GraphState,
+    tasks::{TaskKind, TaskState},
+};
 use tauri::{AppHandle, Manager, Theme, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 fn open_owned_window(app: &AppHandle, label: &str, title: &str, height: f64) -> Result<(), String> {
@@ -34,20 +37,19 @@ fn open_owned_window(app: &AppHandle, label: &str, title: &str, height: f64) -> 
         if closed_label == "project-preparation"
             && let WindowEvent::CloseRequested { api, .. } = event
         {
-            let state = app.state::<PreparationState>();
-            if state
-                .snapshot()
-                .ok()
-                .flatten()
-                .is_some_and(|snapshot| snapshot.running())
-            {
+            let state = app.state::<TaskState>();
+            if state.snapshot().ok().flatten().is_some_and(|snapshot| {
+                snapshot.kind == TaskKind::Preparation && snapshot.running()
+            }) {
                 api.prevent_close();
-                let _ = state.cancel(&app, None, true);
+                let _ = state.cancel(&app, None, true, TaskKind::Preparation);
             }
         }
         if matches!(event, WindowEvent::Destroyed) {
             if closed_label == "project-preparation" {
-                let _ = app.state::<PreparationState>().cancel(&app, None, false);
+                let _ = app
+                    .state::<TaskState>()
+                    .cancel(&app, None, false, TaskKind::Preparation);
             }
             let other_open = ["new-project", "project-preparation"]
                 .iter()
@@ -84,11 +86,17 @@ pub(crate) async fn open_new_project_window(app: AppHandle) -> Result<(), String
 pub(crate) async fn open_project_preparation_window(app: AppHandle) -> Result<(), String> {
     app.state::<GraphState>().project_context()?;
     if app.get_webview_window("project-preparation").is_none() {
-        let state = app.state::<PreparationState>();
+        let state = app.state::<TaskState>();
         let mut job = state
-            .0
+            .current
             .lock()
             .map_err(|_| "Preparation state is unavailable".to_owned())?;
+        if job
+            .as_ref()
+            .is_some_and(|job| job.snapshot.running() && job.snapshot.kind == TaskKind::Build)
+        {
+            return Err("Wait for the build to finish or cancel it first".to_owned());
+        }
         if job.as_ref().is_some_and(|job| !job.snapshot.running()) {
             *job = None;
         }
