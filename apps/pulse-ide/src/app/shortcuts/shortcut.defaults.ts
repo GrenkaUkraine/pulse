@@ -1,6 +1,7 @@
 import type { ShortcutDefinition, ShortcutId } from "./shortcut.types";
 
 export const defaultShortcuts: Record<ShortcutId, ShortcutDefinition> = {
+	"prepare-project": { title: "Prepare Project Environment", bindings: [] },
 	"new-project": { title: "New Project", bindings: [] },
 	"open-project": {
 		title: "Open Project",

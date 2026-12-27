@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "project-preparation",
+  "description": "Permissions for the project preparation window",
+  "windows": [
+    "project-preparation"
+  ],
+  "permissions": [
+    "core:window:allow-close",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

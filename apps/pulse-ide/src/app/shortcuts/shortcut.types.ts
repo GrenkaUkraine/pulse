@@ -1,4 +1,5 @@
 export type ShortcutId =
+	| "prepare-project"
 	| "new-project"
 	| "open-project"
 	| "save-project"

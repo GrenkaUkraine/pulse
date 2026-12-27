@@ -23,6 +23,7 @@ tauri-build = { version = "2", features = [] }
 uuid = { version = "1", features = ["serde"] }
 pulse-core = { path = "../../../crates/pulse-core" }
 pulse-nodes = { path = "../../../crates/pulse-nodes" }
+pulse-platformio = { path = "../../../crates/pulse-platformio" }
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }

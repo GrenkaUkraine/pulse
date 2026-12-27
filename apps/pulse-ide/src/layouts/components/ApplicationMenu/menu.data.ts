@@ -136,6 +136,12 @@ export const applicationMenus: MenuDefinition[] = [
 		id: "tools",
 		label: "Tools",
 		items: [
+			{
+				type: "item",
+				id: "prepare-project",
+				label: "Prepare Project Environment...",
+				shortcut: "prepare-project",
+			},
 			{ type: "item", id: "board-settings", label: "Board Settings..." },
 			{ type: "item", id: "serial-monitor", label: "Serial Monitor" },
 		],

@@ -2,6 +2,7 @@ import { Button, Heading, Text } from "@radix-ui/themes";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { message } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
+import { openProjectPreparationWindow } from "../project-preparation/preparation.api";
 import ProjectDetailsFields from "./ProjectDetailsFields";
 import ProjectTargetFields from "./ProjectTargetFields";
 import {
@@ -33,6 +34,8 @@ export default function NewProjectWindow() {
 		setIsCreating(true);
 		try {
 			await createProject(draft);
+			await openProjectPreparationWindow().catch(console.error);
+			void getCurrentWindow().close().catch(console.error);
 		} catch (error) {
 			console.error("Failed to create project:", error);
 			await message(String(error), {
@@ -44,7 +47,6 @@ export default function NewProjectWindow() {
 			creating.current = false;
 			setIsCreating(false);
 		}
-		void getCurrentWindow().close().catch(console.error);
 	}
 
 	function updateDraft(values: Partial<ProjectDraft>) {

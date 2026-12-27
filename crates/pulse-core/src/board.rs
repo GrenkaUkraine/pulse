@@ -15,6 +15,16 @@ pub struct BoardDefinition {
 pub struct BoardTarget {
     pub backend: String,
     pub fqbn: String,
+    pub platformio: PlatformioTarget,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlatformioTarget {
+    pub platform: String,
+    pub board: String,
+    pub framework: String,
+    #[serde(default)]
+    pub libraries: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

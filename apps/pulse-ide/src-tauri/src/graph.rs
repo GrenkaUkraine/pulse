@@ -59,6 +59,13 @@ impl GraphState {
         crate::project::save(&editor.graph, path)
     }
 
+    pub(crate) fn project_context(&self) -> Result<(Graph, PathBuf), String> {
+        let editor = self.0.lock().map_err(|_| "Graph state is unavailable".to_owned())?;
+        let path = editor.project_path.clone()
+            .ok_or_else(|| "Create or open a project first".to_owned())?;
+        Ok((editor.graph.clone(), path))
+    }
+
     pub(crate) fn board(&self) -> Result<&'static BoardDefinition, String> {
         let editor = self
             .0

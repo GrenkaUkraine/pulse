@@ -4,15 +4,23 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import NewProjectWindow from "./features/project-creation/NewProjectWindow";
+import PreparationWindow from "./features/project-preparation/PreparationWindow";
 import "./App.css";
 
-const newProjectWindow =
-	new URLSearchParams(window.location.search).get("window") === "new-project";
+const windowKind = new URLSearchParams(window.location.search).get("window");
+const content =
+	windowKind === "new-project" ? (
+		<NewProjectWindow />
+	) : windowKind === "project-preparation" ? (
+		<PreparationWindow />
+	) : (
+		<App />
+	);
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
 	<React.StrictMode>
 		<Theme accentColor="crimson" radius="large" appearance="dark">
-			{newProjectWindow ? <NewProjectWindow /> : <App />}
+			{content}
 		</Theme>
 	</React.StrictMode>,
 );

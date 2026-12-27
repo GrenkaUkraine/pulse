@@ -2,7 +2,7 @@
 resolver = "3"
 
 members = [
-    "crates/pulse-core", "crates/pulse-nodes", "crates/pulse-compiler",
+    "crates/pulse-core", "crates/pulse-nodes", "crates/pulse-compiler", "crates/pulse-platformio",
     "apps/pulse-ide/src-tauri",
 ]
 

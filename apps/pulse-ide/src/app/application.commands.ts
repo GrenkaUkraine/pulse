@@ -7,6 +7,7 @@ import {
 	saveCurrentProject,
 } from "../features/project/project.actions";
 import { openNewProjectWindow } from "../features/project-creation/project-creation.api";
+import { openProjectPreparationWindow } from "../features/project-preparation/preparation.api";
 import type { ShortcutId } from "./shortcuts/shortcut.types";
 
 function changeHistory(type: "undo" | "redo") {
@@ -23,6 +24,8 @@ function changeHistory(type: "undo" | "redo") {
 }
 
 const commands: Partial<Record<ShortcutId, () => unknown>> = {
+	"prepare-project": () =>
+		waitForGraphActions().then(openProjectPreparationWindow),
 	"new-project": () => waitForGraphActions().then(openNewProjectWindow),
 	"open-project": openProjectFromFile,
 	"save-project": saveCurrentProject,
