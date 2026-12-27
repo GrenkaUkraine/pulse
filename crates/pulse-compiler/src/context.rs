@@ -10,7 +10,10 @@ use pulse_nodes::{
     codegen::{Codegen, OutputStorage},
     definition::NodeDefinition,
 };
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    fmt::Write,
+};
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -248,6 +251,10 @@ impl<'a> Context<'a> {
             path,
             source,
             |namespace, port_id| match namespace {
+                "project" if port_id == "serial_baud_rate" => Ok(format!(
+                    "{}UL",
+                    self.graph.project().resolved_serial_baud_rate()
+                )),
                 "input" => Ok(self.input(node_id, port_id)?.code),
                 "value" => Ok(self.local_value(node_id, port_id)?.code),
                 "output" => self
@@ -289,7 +296,8 @@ impl<'a> Context<'a> {
                     port_id: port_id.to_owned(),
                     pin: id.clone(),
                 })?,
-            Value::Float(_) | Value::String(_) => {
+            Value::String(value) => string_literal(value),
+            Value::Float(_) => {
                 return Err(Error::UnsupportedDataType {
                     node_id,
                     port_id: port_id.to_owned(),
@@ -306,4 +314,22 @@ impl<'a> Context<'a> {
             value: Some(value.clone()),
         })
     }
+}
+
+fn string_literal(value: &str) -> String {
+    let mut literal = String::from("\"");
+    for byte in value.bytes() {
+        match byte {
+            b'"' => literal.push_str("\\\""),
+            b'\\' => literal.push_str("\\\\"),
+            b'?' => literal.push_str("\\?"),
+            b'\n' => literal.push_str("\\n"),
+            b'\r' => literal.push_str("\\r"),
+            b'\t' => literal.push_str("\\t"),
+            0x20..=0x7e => literal.push(char::from(byte)),
+            _ => write!(literal, "\\{byte:03o}").expect("write string literal"),
+        }
+    }
+    literal.push('"');
+    literal
 }

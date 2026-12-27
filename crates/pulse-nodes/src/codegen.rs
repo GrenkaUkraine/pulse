@@ -44,6 +44,8 @@ pub enum Codegen {
         template: String,
         #[serde(default)]
         outputs: BTreeMap<String, OutputDefinition>,
+        #[serde(default)]
+        setup: Vec<String>,
     },
     Expression {
         output: String,
@@ -71,6 +73,7 @@ fn require_port<'a>(
 pub(crate) fn validate(node: &NodeDefinition, templates: &[(&str, &str)]) -> Result<(), String> {
     let execution: Vec<&str>;
     let template;
+    let mut setup_templates: &[String] = &[];
     match &node.codegen {
         Codegen::Entry { next, .. } => {
             require_port(node, next, PortKind::Execution, PortDirection::Output)?;
@@ -82,7 +85,9 @@ pub(crate) fn validate(node: &NodeDefinition, templates: &[(&str, &str)]) -> Res
             next,
             template: path,
             outputs,
+            setup,
         } => {
+            setup_templates = setup;
             require_port(node, entry, PortKind::Execution, PortDirection::Input)?;
             require_port(node, next, PortKind::Execution, PortDirection::Output)?;
             for id in outputs.keys() {
@@ -164,18 +169,22 @@ pub(crate) fn validate(node: &NodeDefinition, templates: &[(&str, &str)]) -> Res
             return Err("entry and branch cannot produce data outputs".to_owned());
         }
     }
-    if let Some(path) = template {
+    for (path, setup) in template
+        .into_iter()
+        .map(|path| (path, false))
+        .chain(setup_templates.iter().map(|path| (path, true)))
+    {
         let source = templates
             .iter()
             .find(|(name, _)| *name == path)
             .map(|(_, source)| *source)
             .ok_or_else(|| format!("template not found: {path}"))?;
-        validate_template(node, source).map_err(|message| format!("{path}: {message}"))?;
+        validate_template(node, source, setup).map_err(|message| format!("{path}: {message}"))?;
     }
     Ok(())
 }
 
-fn validate_template(node: &NodeDefinition, mut source: &str) -> Result<(), String> {
+fn validate_template(node: &NodeDefinition, mut source: &str, setup: bool) -> Result<(), String> {
     if source.trim().is_empty() {
         return Err("template must not be empty".to_owned());
     }
@@ -193,6 +202,10 @@ fn validate_template(node: &NodeDefinition, mut source: &str) -> Result<(), Stri
             .split_once('.')
             .ok_or_else(|| format!("invalid template parameter: {parameter}"))?;
         match namespace {
+            "project" if id == "serial_baud_rate" => {}
+            "input" | "output" | "value" if setup => {
+                return Err("setup templates can only reference project settings".to_owned());
+            }
             "input" => {
                 require_port(node, id, PortKind::Data, PortDirection::Input)?;
             }
@@ -219,7 +232,7 @@ fn validate_template(node: &NodeDefinition, mut source: &str) -> Result<(), Stri
     if source.contains("}}") {
         return Err("unexpected closing template delimiter".to_owned());
     }
-    if let Codegen::Statement { outputs, .. } = &node.codegen {
+    if !setup && let Codegen::Statement { outputs, .. } = &node.codegen {
         for id in outputs.keys() {
             if !referenced_outputs.contains(id) {
                 return Err(format!(

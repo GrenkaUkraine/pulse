@@ -1,0 +1,54 @@
+{
+  "id": "serial.print_int",
+  "title": "Serial Print (Integer)",
+  "description": "Write a integer value to the serial port, optionally followed by a new line.",
+  "category": "serial",
+  "kind": "action",
+  "icon": "arrow-up-tray",
+  "order": 1,
+  "pins": [
+    {
+      "id": "exec_in",
+      "direction": "input",
+      "dataType": "execution"
+    },
+    {
+      "id": "exec_out",
+      "direction": "output",
+      "dataType": "execution"
+    },
+    {
+      "id": "value",
+      "direction": "input",
+      "dataType": "int",
+      "title": "Value",
+      "defaultValue": 0
+    },
+    {
+      "id": "new_line",
+      "direction": "input",
+      "dataType": "boolean",
+      "title": "New line",
+      "defaultValue": true
+    }
+  ],
+  "codegen": {
+    "behavior": "statement",
+    "entry": "exec_in",
+    "next": "exec_out",
+    "template": "templates/arduino/serial-print-int.cpp.tpl",
+    "setup": [
+      "templates/arduino/serial-begin.cpp.tpl"
+    ]
+  },
+  "requirements": {
+    "backends": [
+      "arduino"
+    ],
+    "features": {
+      "all": [
+        "serial"
+      ]
+    }
+  }
+}

@@ -1,6 +1,7 @@
 use crate::{context::Context, error::Error, validation};
 use pulse_core::{graph::Graph, project::PinMode};
 use pulse_nodes::codegen::Codegen;
+use std::collections::HashSet;
 use uuid::Uuid;
 
 enum Step {
@@ -34,6 +35,19 @@ pub fn generate(graph: &Graph) -> Result<String, Error> {
             PinMode::InputPullup => "INPUT_PULLUP",
         };
         line(&mut source, 1, &format!("pinMode({}, {mode});", pin.code));
+    }
+    let mut initialized = HashSet::new();
+    for (id, definition) in &context.definitions {
+        if let Codegen::Statement { setup, .. } = &definition.codegen {
+            for path in setup {
+                let body = context.render(*id, path)?;
+                if initialized.insert(body.clone()) {
+                    for statement in body.trim_end().lines() {
+                        line(&mut source, 1, statement);
+                    }
+                }
+            }
+        }
     }
     source.push_str(&chain(&context, validated.setup)?);
     source.push_str("}\n\nvoid loop() {\n");

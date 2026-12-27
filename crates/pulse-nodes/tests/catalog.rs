@@ -19,8 +19,12 @@ fn lists_and_finds_builtin_nodes() {
             "flow.delay",
             "gpio.digital_write",
             "gpio.digital_read",
+            "serial.print",
+            "serial.print_int",
+            "serial.print_bool",
             "value.bool",
             "value.int",
+            "value.string",
             "logic.not",
             "logic.equal_int"
         ]

@@ -1,0 +1,24 @@
+{
+  "id": "value.string",
+  "title": "String",
+  "description": "Provide a constant text value.",
+  "category": "values",
+  "kind": "value",
+  "icon": "cube",
+  "order": 2,
+  "pins": [
+    {
+      "id": "value",
+      "direction": "output",
+      "dataType": "string",
+      "title": "Value",
+      "defaultValue": "",
+      "showControl": true
+    }
+  ],
+  "codegen": {
+    "behavior": "expression",
+    "output": "value",
+    "template": "templates/arduino/string.cpp.tpl"
+  }
+}

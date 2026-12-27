@@ -8,6 +8,10 @@
     "title": "GPIO"
   },
   {
+    "id": "serial",
+    "title": "Serial"
+  },
+  {
     "id": "values",
     "title": "Values"
   },

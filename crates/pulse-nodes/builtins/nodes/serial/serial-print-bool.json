@@ -1,0 +1,54 @@
+{
+  "id": "serial.print_bool",
+  "title": "Serial Print (Boolean)",
+  "description": "Write a boolean value to the serial port, optionally followed by a new line.",
+  "category": "serial",
+  "kind": "action",
+  "icon": "arrow-up-tray",
+  "order": 2,
+  "pins": [
+    {
+      "id": "exec_in",
+      "direction": "input",
+      "dataType": "execution"
+    },
+    {
+      "id": "exec_out",
+      "direction": "output",
+      "dataType": "execution"
+    },
+    {
+      "id": "value",
+      "direction": "input",
+      "dataType": "boolean",
+      "title": "Value",
+      "defaultValue": false
+    },
+    {
+      "id": "new_line",
+      "direction": "input",
+      "dataType": "boolean",
+      "title": "New line",
+      "defaultValue": true
+    }
+  ],
+  "codegen": {
+    "behavior": "statement",
+    "entry": "exec_in",
+    "next": "exec_out",
+    "template": "templates/arduino/serial-print-bool.cpp.tpl",
+    "setup": [
+      "templates/arduino/serial-begin.cpp.tpl"
+    ]
+  },
+  "requirements": {
+    "backends": [
+      "arduino"
+    ],
+    "features": {
+      "all": [
+        "serial"
+      ]
+    }
+  }
+}
