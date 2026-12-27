@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { GraphDiagnostic } from "../diagnostics/diagnostics.types";
 import type { PinMode, ProjectSettings } from "../project/project.types";
 import type { NodeInstance, PinValue } from "./node.types";
 
@@ -19,6 +20,7 @@ export interface GraphSnapshot {
 	canUndo: boolean;
 	canRedo: boolean;
 	dirty: boolean;
+	diagnostics: GraphDiagnostic[];
 }
 
 export type GraphAction =

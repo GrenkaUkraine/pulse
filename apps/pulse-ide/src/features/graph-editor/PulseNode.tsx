@@ -1,3 +1,4 @@
+import { ExclamationCircleIcon } from "@heroicons/react/16/solid";
 import { Text } from "@radix-ui/themes";
 import {
 	type Node,
@@ -19,6 +20,7 @@ export interface PulseNodeData
 		Pick<NodeDefinition, "title" | "pins" | "kind" | "icon"> {
 	typeId: string;
 	enabled: boolean;
+	hasError: boolean;
 	values?: Record<string, PinValue>;
 	pinOptions?: PinOption[];
 }
@@ -57,7 +59,13 @@ export default function PulseNode({
 			className={cn(
 				"flex flex-col gap-4 border rounded-ui-2 bg-ui-background/80 overflow-hidden",
 				!data.enabled && "opacity-50",
-				selected ? "border-ui-accent" : "border-ui-border",
+				data.hasError
+					? selected
+						? "border-ui-error outline outline-1 outline-offset-2 outline-ui-accent"
+						: "border-ui-error outline outline-1 outline-ui-error"
+					: selected
+						? "border-ui-accent"
+						: "border-ui-border",
 			)}
 		>
 			<div
@@ -71,6 +79,14 @@ export default function PulseNode({
 					className={cn("size-4 shrink-0", nodeIconColors[data.kind])}
 				/>
 				<Text weight="medium">{data.title}</Text>
+				{data.hasError && (
+					<span title="Node has errors">
+						<ExclamationCircleIcon
+							aria-hidden="true"
+							className="size-3.5 shrink-0 text-ui-error-foreground"
+						/>
+					</span>
+				)}
 			</div>
 			<div className="flex justify-between gap-ui-2 p-ui-2 pt-ui-1">
 				{(["input", "output"] as const).map((direction) => (

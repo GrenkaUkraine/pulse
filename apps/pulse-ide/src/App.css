@@ -8,6 +8,8 @@
 	--color-ui-muted: var(--gray-11);
 	--color-ui-foreground: var(--gray-12);
 	--color-ui-border: var(--gray-6);
+	--color-ui-error: var(--red-9);
+	--color-ui-error-foreground: var(--red-11);
 	--color-ui-accent: var(--accent-9);
 	--color-ui-accent-hover: var(--accent-10);
 	--color-ui-accent-foreground: var(--accent-contrast);

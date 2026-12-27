@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type OutputTab = "build" | "serial-monitor";
+export type OutputTab = "build" | "serial-monitor" | "errors";
 
 interface OutputState {
 	open: boolean;

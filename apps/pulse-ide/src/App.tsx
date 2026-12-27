@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useApplicationShortcuts } from "./app/shortcuts/useApplicationShortcuts";
-import { useBuildStore } from "./features/build/build.store";
 import { useBuildEvents } from "./features/build/useBuildEvents";
 import { useSerialPorts } from "./features/devices/useSerialPorts";
 import { useGraphStore } from "./features/graph-editor/graph.store";
@@ -31,12 +30,7 @@ export default function App() {
 	const [inspectorOpen, setInspectorOpen] = useState(true);
 	const outputOpen = useOutputStore((state) => state.open);
 	const outputTab = useOutputStore((state) => state.activeTab);
-	const showOutput = useOutputStore((state) => state.show);
 	const toggleOutput = useOutputStore((state) => state.toggle);
-	const buildReveal = useBuildStore((state) => state.revealSequence);
-	useEffect(() => {
-		if (buildReveal > 0) showOutput("build");
-	}, [buildReveal, showOutput]);
 
 	return (
 		<main
@@ -49,6 +43,8 @@ export default function App() {
 					nodesOpen={nodesOpen}
 					outputOpen={outputOpen && outputTab === "build"}
 					serialMonitorOpen={outputOpen && outputTab === "serial-monitor"}
+					errorsOpen={outputOpen && outputTab === "errors"}
+					onToggleErrors={() => toggleOutput("errors")}
 					onToggleSerialMonitor={() => toggleOutput("serial-monitor")}
 					onToggleNodes={() => setNodesOpen((open) => !open)}
 					onToggleOutput={() => toggleOutput("build")}

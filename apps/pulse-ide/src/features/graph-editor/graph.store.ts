@@ -6,6 +6,7 @@ import {
 	type NodeChange,
 } from "@xyflow/react";
 import { create } from "zustand";
+import type { GraphDiagnostic } from "../diagnostics/diagnostics.types";
 import { useCatalogStore } from "../node-catalog/catalog.store";
 import {
 	closeProject,
@@ -40,6 +41,7 @@ interface GraphState {
 	openingProject: boolean;
 	transitioning: boolean;
 	dirty: boolean;
+	diagnostics: GraphDiagnostic[];
 	saving: boolean;
 	closeProject: () => Promise<boolean>;
 	saveProject: () => Promise<boolean>;
@@ -89,6 +91,9 @@ export async function flushGraphChanges(): Promise<boolean> {
 function applySnapshot(snapshot: GraphSnapshot) {
 	const definitions = useCatalogStore.getState().definitions;
 	const previous = useGraphStore.getState();
+	const errorNodeIds = new Set(
+		snapshot.diagnostics.flatMap((diagnostic) => diagnostic.nodeIds),
+	);
 	const existingNodes = new Map(previous.nodes.map((node) => [node.id, node]));
 	const existingEdges = new Map(previous.edges.map((edge) => [edge.id, edge]));
 	const nodes: PulseNodeType[] = snapshot.nodes.map((instance) => {
@@ -104,6 +109,7 @@ function applySnapshot(snapshot: GraphSnapshot) {
 				(old?.dragging ? old.position : instance.position),
 			data: {
 				typeId: instance.typeId,
+				hasError: errorNodeIds.has(instance.id),
 				title: instance.label ?? definition.title,
 				enabled: instance.enabled,
 				icon: definition.icon,
@@ -117,7 +123,7 @@ function applySnapshot(snapshot: GraphSnapshot) {
 						capabilities: pin.capabilities,
 						label: [pin.label, pin.name, pinModeLabels[pin.mode]]
 							.filter(Boolean)
-							.join(" В· "),
+							.join(" · "),
 					})),
 				values: instance.values,
 			},
@@ -141,6 +147,7 @@ function applySnapshot(snapshot: GraphSnapshot) {
 		canUndo: snapshot.canUndo,
 		canRedo: snapshot.canRedo,
 		dirty: snapshot.dirty,
+		diagnostics: snapshot.diagnostics,
 		status: "ready",
 	});
 }
@@ -151,6 +158,7 @@ export const useGraphStore = create<GraphState>((set, get) => ({
 	openingProject: false,
 	transitioning: false,
 	dirty: false,
+	diagnostics: [],
 	saving: false,
 	project: null,
 	nodes: [],

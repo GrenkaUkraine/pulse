@@ -174,37 +174,69 @@ impl<'a> Context<'a> {
     }
 
     pub fn prepare(&mut self) -> Result<(), Error> {
+        match self.prepare_diagnostics().into_iter().next() {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
+    pub fn prepare_diagnostics(&mut self) -> Vec<Error> {
+        let mut errors = Vec::new();
         for id in &self.order {
             let definition = &self.definitions[id];
             for port in &definition.ports {
                 if let Some(range) = &port.range {
-                    let Some(Value::Int(value)) = self.input(*id, &port.id)?.value else {
-                        return Err(Error::UnresolvedRange {
+                    match self.input(*id, &port.id) {
+                        Ok(Expression {
+                            value: Some(Value::Int(value)),
+                            ..
+                        }) => {
+                            if value < range.min || value > range.max {
+                                errors.push(Error::ValueOutOfRange {
+                                    node_id: *id,
+                                    port_id: port.id.clone(),
+                                    value,
+                                    min: range.min,
+                                    max: range.max,
+                                });
+                            }
+                        }
+                        Ok(_) => errors.push(Error::UnresolvedRange {
                             node_id: *id,
                             port_id: port.id.clone(),
-                        });
-                    };
-                    if value < range.min || value > range.max {
-                        return Err(Error::ValueOutOfRange {
-                            node_id: *id,
-                            port_id: port.id.clone(),
-                            value,
-                            min: range.min,
-                            max: range.max,
-                        });
+                        }),
+                        Err(error) => errors.push(error),
                     }
                 }
             }
             if let Codegen::Expression { output, template } = &definition.codegen {
-                let code = self.render(*id, template)?;
+                let code = match self.render(*id, template) {
+                    Ok(code) => code,
+                    Err(error) => {
+                        errors.push(error);
+                        continue;
+                    }
+                };
                 let source = catalog::template(template).unwrap().trim();
                 let value = if let Some(parameter) = source
                     .strip_prefix("{{")
                     .and_then(|source| source.strip_suffix("}}"))
                 {
                     match parameter.trim().split_once('.') {
-                        Some(("value", port)) => self.local_value(*id, port)?.value,
-                        Some(("input", port)) => self.input(*id, port)?.value,
+                        Some(("value", port)) => match self.local_value(*id, port) {
+                            Ok(expression) => expression.value,
+                            Err(error) => {
+                                errors.push(error);
+                                continue;
+                            }
+                        },
+                        Some(("input", port)) => match self.input(*id, port) {
+                            Ok(expression) => expression.value,
+                            Err(error) => {
+                                errors.push(error);
+                                continue;
+                            }
+                        },
                         _ => None,
                     }
                 } else {
@@ -219,7 +251,7 @@ impl<'a> Context<'a> {
                 );
             }
         }
-        Ok(())
+        errors
     }
 
     pub fn input(&self, node_id: Uuid, port_id: &str) -> Result<Expression, Error> {

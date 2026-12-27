@@ -31,12 +31,14 @@ type ApplicationCommandId =
 	| ShortcutId
 	| "serial-monitor"
 	| "output"
+	| "errors"
 	| "close-project"
 	| "exit";
 
 const commands: Partial<Record<ApplicationCommandId, () => unknown>> = {
 	"serial-monitor": () => useOutputStore.getState().show("serial-monitor"),
 	output: () => useOutputStore.getState().show("build"),
+	errors: () => useOutputStore.getState().show("errors"),
 	upload: () => useBuildStore.getState().start("upload"),
 	"build-project": () => useBuildStore.getState().start(),
 	"cancel-build": () => useBuildStore.getState().cancel(),

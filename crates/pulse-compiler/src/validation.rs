@@ -30,14 +30,33 @@ enum VisitState {
 }
 
 pub fn validate(graph: &Graph) -> Result<ValidationResult, Error> {
+    inspect(graph).map_err(|errors| errors.into_iter().next().expect("non-empty error report"))
+}
+
+pub fn inspect(graph: &Graph) -> Result<ValidationResult, Vec<Error>> {
     let board = graph
         .project()
         .board()
-        .ok_or_else(|| Error::UnknownBoard(graph.project().board_id().to_owned()))?;
+        .ok_or_else(|| vec![Error::UnknownBoard(graph.project().board_id().to_owned())])?;
     let mut nodes: Vec<_> = graph.nodes().collect();
     nodes.sort_by_key(|node| node.id());
-    let setup = find_entry(&nodes, EntryTarget::Setup)?;
-    let loop_entry = find_entry(&nodes, EntryTarget::Loop)?;
+    let mut errors = Vec::new();
+    let mut roots = Vec::new();
+    let mut entry = |target| match find_entry(&nodes, target) {
+        Ok(id) => {
+            roots.extend(id);
+            id
+        }
+        Err(error) => {
+            if let Error::DuplicateEntryPoint { node_ids, .. } = &error {
+                roots.extend(node_ids);
+            }
+            errors.push(error);
+            None
+        }
+    };
+    let setup = entry(EntryTarget::Setup);
+    let loop_entry = entry(EntryTarget::Loop);
     let mut execution = HashMap::<Uuid, Vec<&Connection>>::new();
     let mut data = HashMap::<Uuid, Vec<&Connection>>::new();
     let mut parents = HashMap::new();
@@ -58,23 +77,38 @@ pub fn validate(graph: &Graph) -> Result<ValidationResult, Error> {
             }
         }
     }
-    let execution_nodes = visit_nodes(
-        setup.into_iter().chain(loop_entry),
-        &execution,
-        PortKind::Execution,
-    )?;
+    let (execution_nodes, execution_errors) = visit_nodes(roots, &execution, PortKind::Execution);
+    errors.extend(execution_errors);
     let mut execution_ids: Vec<_> = execution_nodes.into_iter().collect();
     execution_ids.sort();
-    let reachable = visit_nodes(execution_ids.iter().copied(), &data, PortKind::Data)?;
+    let (reachable, data_errors) =
+        visit_nodes(execution_ids.iter().copied(), &data, PortKind::Data);
+    errors.extend(data_errors);
     let mut reachable_ids: Vec<_> = reachable.into_iter().collect();
     reachable_ids.sort();
     for id in &reachable_ids {
         let node = graph.get_node(*id).unwrap();
-        validate_node(graph, node, board, &connected_inputs)?;
+        errors.extend(validate_node(graph, node, board, &connected_inputs));
     }
     let completed_setup = setup_nodes(graph, setup, &execution);
     for id in execution_ids {
-        validate_data_order(graph, id, &parents, &data, loop_entry, &completed_setup)?;
+        errors.extend(validate_data_order(
+            graph,
+            id,
+            &parents,
+            &data,
+            loop_entry,
+            &completed_setup,
+        ));
+    }
+    let mut unique = Vec::new();
+    for error in errors {
+        if !unique.contains(&error) {
+            unique.push(error);
+        }
+    }
+    if !unique.is_empty() {
+        return Err(unique);
     }
     Ok(ValidationResult {
         setup,
@@ -114,7 +148,8 @@ fn visit_nodes(
     roots: impl IntoIterator<Item = Uuid>,
     connections: &HashMap<Uuid, Vec<&Connection>>,
     kind: PortKind,
-) -> Result<HashSet<Uuid>, Error> {
+) -> (HashSet<Uuid>, Vec<Error>) {
+    let mut errors = Vec::new();
     let mut states = HashMap::new();
     for root in roots {
         let mut stack = vec![(root, None, false)];
@@ -126,11 +161,12 @@ fn visit_nodes(
             match states.get(&node_id) {
                 Some(VisitState::Visited) => continue,
                 Some(VisitState::Visiting) => {
-                    return Err(Error::Cycle {
+                    errors.push(Error::Cycle {
                         node_id,
                         port_id: port_id.map(str::to_owned),
-                        kind,
+                        kind: kind.clone(),
                     });
+                    continue;
                 }
                 None => {}
             }
@@ -147,7 +183,7 @@ fn visit_nodes(
             }
         }
     }
-    Ok(states.into_keys().collect())
+    (states.into_keys().collect(), errors)
 }
 
 fn validate_node(
@@ -155,38 +191,40 @@ fn validate_node(
     node: &Node,
     board: &BoardDefinition,
     connected_inputs: &HashSet<(Uuid, &str)>,
-) -> Result<(), Error> {
-    let definition = catalog::find(node.node_type()).ok_or_else(|| Error::UnknownNodeType {
-        node_id: node.id(),
-        node_type: node.node_type().to_owned(),
-    })?;
+) -> Vec<Error> {
+    let Some(definition) = catalog::find(node.node_type()) else {
+        return vec![Error::UnknownNodeType {
+            node_id: node.id(),
+            node_type: node.node_type().to_owned(),
+        }];
+    };
     if !node.enabled() {
-        return Err(Error::DisabledNode(node.id()));
+        return vec![Error::DisabledNode(node.id())];
     }
     if definition
         .requirements
         .as_ref()
         .is_some_and(|requirements| !requirements.matches(board))
     {
-        return Err(Error::UnsupportedNode {
+        return vec![Error::UnsupportedNode {
             node_id: node.id(),
             board_id: board.id.clone(),
-        });
+        }];
     }
+    let mut errors = Vec::new();
     for port in &definition.ports {
-        let actual = node.get_port(&port.id).ok_or_else(|| Error::InvalidPort {
-            node_id: node.id(),
-            port_id: port.id.to_owned(),
-        })?;
-        if actual.kind() != &port.kind
-            || actual.direction() != &port.direction
-            || actual.data_type() != port.data_type.as_ref()
-            || actual.max_connections() != port.max_connections
-        {
-            return Err(Error::InvalidPort {
+        let compatible = node.get_port(&port.id).is_some_and(|actual| {
+            actual.kind() == &port.kind
+                && actual.direction() == &port.direction
+                && actual.data_type() == port.data_type.as_ref()
+                && actual.max_connections() == port.max_connections
+        });
+        if !compatible {
+            errors.push(Error::InvalidPort {
                 node_id: node.id(),
-                port_id: port.id.to_owned(),
+                port_id: port.id.clone(),
             });
+            continue;
         }
         if port.kind == PortKind::Data
             && !node.values().contains_key(&port.id)
@@ -194,13 +232,13 @@ fn validate_node(
                 && !connected_inputs.contains(&(node.id(), port.id.as_str())))
                 || (port.direction == PortDirection::Output && port.default_value.is_some()))
         {
-            return Err(Error::MissingValue {
+            errors.push(Error::MissingValue {
                 node_id: node.id(),
-                port_id: port.id.to_owned(),
+                port_id: port.id.clone(),
             });
         }
     }
-    validate_pins(graph, node, board, &definition)?;
+    errors.extend(validate_pins(graph, node, board, &definition));
     let mut ports: Vec<_> = node.ports().collect();
     ports.sort_by_key(|port| port.id());
     for port in ports {
@@ -209,13 +247,13 @@ fn validate_node(
             .iter()
             .any(|expected| expected.id == port.id())
         {
-            return Err(Error::InvalidPort {
+            errors.push(Error::InvalidPort {
                 node_id: node.id(),
                 port_id: port.id().to_owned(),
             });
         }
     }
-    Ok(())
+    errors
 }
 
 fn setup_nodes(
@@ -226,7 +264,9 @@ fn setup_nodes(
     let mut nodes = HashSet::new();
     let mut current = setup;
     while let Some(id) = current {
-        nodes.insert(id);
+        if !nodes.insert(id) {
+            break;
+        }
         let node = graph.get_node(id).unwrap();
         let outputs = node.ports().filter(|port| {
             port.kind() == &PortKind::Execution && port.direction() == &PortDirection::Output
@@ -249,7 +289,8 @@ fn validate_data_order(
     data: &HashMap<Uuid, Vec<&Connection>>,
     loop_entry: Option<Uuid>,
     completed_setup: &HashSet<Uuid>,
-) -> Result<(), Error> {
+) -> Vec<Error> {
+    let mut errors = Vec::new();
     let mut ancestors = HashSet::new();
     let mut current = node_id;
     while let Some(parent) = parents.get(&current) {
@@ -275,7 +316,7 @@ fn validate_data_order(
                 });
                 if requires_execution {
                     if !ancestors.contains(&source.id()) {
-                        return Err(Error::ValueBeforeExecution {
+                        errors.push(Error::ValueBeforeExecution {
                             node_id: consumer,
                             port_id: edge.to_port().to_owned(),
                             source_node: source.id(),
@@ -287,7 +328,7 @@ fn validate_data_order(
             }
         }
     }
-    Ok(())
+    errors
 }
 
 fn validate_pins(
@@ -295,7 +336,8 @@ fn validate_pins(
     node: &Node,
     board: &BoardDefinition,
     definition: &NodeDefinition,
-) -> Result<(), Error> {
+) -> Vec<Error> {
+    let mut errors = Vec::new();
     for port in &definition.ports {
         if port.data_type != Some(DataType::Pin) || port.direction != PortDirection::Input {
             continue;
@@ -324,10 +366,13 @@ fn validate_pins(
             node.values().get(&port.id)
         };
         let Some(Value::Pin(pin_id)) = value else {
-            return Err(Error::UnresolvedPin {
-                node_id: node.id(),
-                port_id: port.id.to_owned(),
-            });
+            if value.is_some() || connection.is_some() {
+                errors.push(Error::UnresolvedPin {
+                    node_id: node.id(),
+                    port_id: port.id.to_owned(),
+                });
+            }
+            continue;
         };
         let mode = graph.project().pin_mode(pin_id);
         let compatible = board.pin(pin_id).zip(mode).is_some_and(|(pin, mode)| {
@@ -339,12 +384,12 @@ fn validate_pins(
                     .is_none_or(|requirements| requirements.matches(pin, mode))
         });
         if !compatible {
-            return Err(Error::InvalidPin {
+            errors.push(Error::InvalidPin {
                 node_id: node.id(),
                 port_id: port.id.to_owned(),
                 pin: pin_id.clone(),
             });
         }
     }
-    Ok(())
+    errors
 }

@@ -99,6 +99,9 @@ fn start(
     if graph_id.is_some_and(|id| id != graph.id()) {
         return Err("The active project has changed".to_owned());
     }
+    if kind.is_output() && !pulse_compiler::diagnostics::check(&graph).is_empty() {
+        return Err("Fix graph errors before building or uploading".to_owned());
+    }
     let cache_root = app
         .path()
         .app_local_data_dir()

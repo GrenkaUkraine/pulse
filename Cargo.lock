@@ -2789,6 +2789,7 @@ dependencies = [
 name = "pulse-ide"
 version = "0.1.0"
 dependencies = [
+ "pulse-compiler",
  "pulse-core",
  "pulse-nodes",
  "pulse-platformio",

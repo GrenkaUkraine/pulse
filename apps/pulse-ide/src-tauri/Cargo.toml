@@ -22,6 +22,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 uuid = { version = "1", features = ["serde"] }
 pulse-core = { path = "../../../crates/pulse-core" }
+pulse-compiler = { path = "../../../crates/pulse-compiler" }
 pulse-nodes = { path = "../../../crates/pulse-nodes" }
 pulse-platformio = { path = "../../../crates/pulse-platformio" }
 tauri = { version = "2", features = [] }

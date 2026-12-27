@@ -8,6 +8,7 @@ import {
 	useGraphStore,
 	waitForGraphActions,
 } from "../graph-editor/graph.store";
+import { useOutputStore } from "../output/output.store";
 import { commitActiveInput } from "../project/project.actions";
 import {
 	cancelProjectBuild,
@@ -22,7 +23,6 @@ interface BuildState {
 	snapshot: TaskSnapshot | null;
 	starting: boolean;
 	error: string | null;
-	revealSequence: number;
 	accept: (snapshot: TaskSnapshot) => void;
 	start: (kind?: ProjectTaskKind) => Promise<boolean>;
 	cancel: () => Promise<void>;
@@ -33,7 +33,6 @@ export const useBuildStore = create<BuildState>((set, get) => ({
 	snapshot: null,
 	starting: false,
 	error: null,
-	revealSequence: 0,
 	accept(snapshot) {
 		if (snapshot.kind !== "build" && snapshot.kind !== "upload") return;
 		const kind = snapshot.kind;
@@ -56,8 +55,8 @@ export const useBuildStore = create<BuildState>((set, get) => ({
 			kind,
 			error: null,
 			snapshot: null,
-			revealSequence: get().revealSequence + 1,
 		});
+		useOutputStore.getState().show("build");
 		try {
 			commitActiveInput();
 			const graph = useGraphStore.getState();
@@ -101,6 +100,10 @@ export const useBuildStore = create<BuildState>((set, get) => ({
 				current.projectPath !== graph.projectPath
 			)
 				throw new Error("The active project has changed");
+			if (current.diagnostics.length) {
+				useOutputStore.getState().show("errors");
+				return false;
+			}
 			if (kind === "upload") {
 				if (!port) throw new Error("Upload port is unavailable");
 				get().accept(await startProjectUpload(current.graphId, port));
@@ -111,6 +114,8 @@ export const useBuildStore = create<BuildState>((set, get) => ({
 		} catch (reason) {
 			console.error(`Failed to start ${kind}:`, reason);
 			set({ error: String(reason) });
+			if (useGraphStore.getState().diagnostics.length)
+				useOutputStore.getState().show("errors");
 			return false;
 		} finally {
 			set({ starting: false });

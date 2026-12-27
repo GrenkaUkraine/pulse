@@ -1,13 +1,16 @@
-import { Tabs } from "@radix-ui/themes";
+import { Badge, Tabs } from "@radix-ui/themes";
 import PanelContainer from "../../shared/ui/PanelContainer.tsx";
 import BuildPanel from "../build/BuildPanel";
 import { useBuildStore } from "../build/build.store";
+import ErrorsPanel from "../diagnostics/ErrorsPanel";
+import { useGraphStore } from "../graph-editor/graph.store";
 import SerialMonitorPanel from "../serial-monitor/SerialMonitorPanel";
 import { type OutputTab, useOutputStore } from "./output.store";
 
 export default function OutputPanel() {
 	const activeTab = useOutputStore((state) => state.activeTab);
 	const show = useOutputStore((state) => state.show);
+	const errorCount = useGraphStore((state) => state.diagnostics.length);
 	const kind = useBuildStore((state) => state.kind);
 	return (
 		<PanelContainer
@@ -25,6 +28,12 @@ export default function OutputPanel() {
 						{kind === "upload" ? "Upload" : "Build"}
 					</Tabs.Trigger>
 					<Tabs.Trigger value="serial-monitor">Serial Monitor</Tabs.Trigger>
+					<Tabs.Trigger value="errors">
+						Errors{" "}
+						<Badge color="red" variant="soft">
+							{errorCount}
+						</Badge>
+					</Tabs.Trigger>
 				</Tabs.List>
 				<Tabs.Content
 					value="build"
@@ -37,6 +46,12 @@ export default function OutputPanel() {
 					className="min-h-0 flex-1 flex-col data-[state=active]:flex"
 				>
 					<SerialMonitorPanel />
+				</Tabs.Content>
+				<Tabs.Content
+					value="errors"
+					className="min-h-0 flex-1 flex-col data-[state=active]:flex"
+				>
+					<ErrorsPanel />
 				</Tabs.Content>
 			</Tabs.Root>
 		</PanelContainer>

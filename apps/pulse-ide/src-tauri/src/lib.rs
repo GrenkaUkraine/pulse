@@ -1,5 +1,6 @@
 mod catalog;
 mod devices;
+mod diagnostics;
 mod graph;
 mod project;
 mod serial_monitor;

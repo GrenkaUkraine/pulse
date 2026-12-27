@@ -96,6 +96,7 @@ export const applicationMenus: MenuDefinition[] = [
 					{ type: "item", id: "node-palette", label: "Node Palette" },
 					{ type: "item", id: "inspector", label: "Inspector" },
 					{ type: "item", id: "output", label: "Output" },
+					{ type: "item", id: "errors", label: "Errors" },
 					{ type: "item", id: "serial-monitor", label: "Serial Monitor" },
 				],
 			},

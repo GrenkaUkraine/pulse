@@ -160,6 +160,7 @@ pub(crate) struct GraphSnapshot {
     can_undo: bool,
     can_redo: bool,
     dirty: bool,
+    diagnostics: Vec<crate::diagnostics::Diagnostic>,
 }
 
 #[derive(Serialize)]
@@ -191,6 +192,7 @@ impl From<&EditorState> for GraphSnapshot {
         snapshot.can_undo = !state.undo.is_empty();
         snapshot.can_redo = !state.redo.is_empty();
         snapshot.dirty = state.graph != state.saved;
+        snapshot.diagnostics = crate::diagnostics::collect(&state.graph);
         snapshot
     }
 }
@@ -259,6 +261,7 @@ impl From<&Graph> for GraphSnapshot {
             can_undo: false,
             can_redo: false,
             dirty: false,
+            diagnostics: Vec::new(),
         }
     }
 }

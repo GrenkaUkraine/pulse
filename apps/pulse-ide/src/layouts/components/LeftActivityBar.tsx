@@ -1,10 +1,12 @@
 import {
 	CommandLineIcon,
+	ExclamationCircleIcon,
 	WalletIcon,
 	WrenchScrewdriverIcon,
 } from "@heroicons/react/24/outline";
 import {
 	CommandLineIcon as CommandLineIconFilled,
+	ExclamationCircleIcon as ExclamationCircleIconFilled,
 	WalletIcon as WalletIconFilled,
 	WrenchScrewdriverIcon as WrenchScrewdriverIconFilled,
 } from "@heroicons/react/24/solid";
@@ -15,6 +17,8 @@ interface LeftActivityBarProps {
 	nodesOpen: boolean;
 	outputOpen: boolean;
 	serialMonitorOpen: boolean;
+	errorsOpen: boolean;
+	onToggleErrors: () => void;
 	onToggleSerialMonitor: () => void;
 	onToggleNodes: () => void;
 	onToggleOutput: () => void;
@@ -24,6 +28,8 @@ export default function LeftActivityBar({
 	nodesOpen,
 	outputOpen,
 	serialMonitorOpen,
+	errorsOpen,
+	onToggleErrors,
 	onToggleSerialMonitor,
 	onToggleNodes,
 	onToggleOutput,
@@ -54,6 +60,14 @@ export default function LeftActivityBar({
 					title="Serial Monitor"
 					active={serialMonitorOpen}
 					onClick={onToggleSerialMonitor}
+				/>
+				<ToolbarButton
+					icon={ExclamationCircleIcon}
+					activeIcon={ExclamationCircleIconFilled}
+					aria-label="Errors"
+					title="Errors"
+					active={errorsOpen}
+					onClick={onToggleErrors}
 				/>
 			</ToolbarGroup>
 		</div>
