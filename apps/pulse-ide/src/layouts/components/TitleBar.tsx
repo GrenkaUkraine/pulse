@@ -9,12 +9,11 @@ import {
 import { HeartIcon } from "@heroicons/react/24/solid";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useRef, useState } from "react";
+import { runApplicationCommand } from "../../app/application.commands";
+import { useShortcutStore } from "../../app/shortcuts/shortcut.store";
+import { getShortcutLabel } from "../../app/shortcuts/shortcut.utils";
 import LogoPulse from "../../assets/LogoPulse.svg?react";
-import {
-	useGraphStore,
-	waitForGraphActions,
-} from "../../features/graph-editor/graph.store";
-import { openNewProjectWindow } from "../../features/project-creation/project-creation.api";
+import { useGraphStore } from "../../features/graph-editor/graph.store";
 import { ToolbarButton } from "../../shared/ui/ToolbarButton";
 import { ToolbarGroup } from "../../shared/ui/ToolbarGroup";
 import ApplicationMenu from "./ApplicationMenu/ApplicationMenu";
@@ -32,15 +31,12 @@ export default function TitleBar() {
 			);
 	}
 	function selectMenuItem(id: string) {
-		if (id === "new-project") {
-			closeMenu();
-			void waitForGraphActions()
-				.then(openNewProjectWindow)
-				.catch(console.error);
-		} else {
-			closeMenu(true);
-		}
+		closeMenu(id !== "new-project" && id !== "open-project");
+		runApplicationCommand(id);
 	}
+	const bindings = useShortcutStore((state) => state.bindings);
+	const undoShortcut = getShortcutLabel(bindings.undo);
+	const redoShortcut = getShortcutLabel(bindings.redo);
 	const canUndo = useGraphStore((state) => state.canUndo);
 	const canRedo = useGraphStore((state) => state.canRedo);
 	const mutate = useGraphStore((state) => state.mutate);
@@ -66,14 +62,14 @@ export default function TitleBar() {
 					<ToolbarButton
 						icon={ArrowLeftIcon}
 						aria-label="Undo"
-						title="Undo (Ctrl+Z)"
+						title={undoShortcut ? `Undo (${undoShortcut})` : "Undo"}
 						disabled={!canUndo}
 						onClick={() => void mutate({ type: "undo" })}
 					/>
 					<ToolbarButton
 						icon={ArrowRightIcon}
 						aria-label="Redo"
-						title="Redo (Ctrl+Shift+Z)"
+						title={redoShortcut ? `Redo (${redoShortcut})` : "Redo"}
 						disabled={!canRedo}
 						onClick={() => void mutate({ type: "redo" })}
 					/>

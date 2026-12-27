@@ -11,14 +11,15 @@ pub struct Connection {
 }
 
 impl Connection {
-    pub(crate) fn new(
+    pub(crate) fn new_with_id(
+        id: Uuid,
         from_node: Uuid,
         from_port: impl Into<String>,
         to_node: Uuid,
         to_port: impl Into<String>,
     ) -> Self {
         Self {
-            id: Uuid::new_v4(),
+            id,
             from_node,
             from_port: from_port.into(),
             to_node,

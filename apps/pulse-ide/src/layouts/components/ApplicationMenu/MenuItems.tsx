@@ -1,5 +1,7 @@
 import { ChevronRightIcon } from "@heroicons/react/16/solid";
 import { Menubar } from "radix-ui";
+import { useShortcutStore } from "../../../app/shortcuts/shortcut.store";
+import { getShortcutLabel } from "../../../app/shortcuts/shortcut.utils";
 import type { MenuEntry } from "./menu.types";
 
 export const menuContentClassName =
@@ -24,6 +26,7 @@ export default function MenuItems({
 	onClose,
 	onSelect,
 }: MenuItemsProps) {
+	const bindings = useShortcutStore((state) => state.bindings);
 	return items.map((item) => {
 		if (item.type === "separator") {
 			return (
@@ -65,6 +68,9 @@ export default function MenuItems({
 			);
 		}
 		const Icon = item.icon;
+		const shortcut = item.shortcut
+			? getShortcutLabel(bindings[item.shortcut])
+			: undefined;
 		return (
 			<Menubar.Item
 				key={item.id}
@@ -79,9 +85,9 @@ export default function MenuItems({
 					{Icon && <Icon aria-hidden="true" className="size-4" />}
 				</span>
 				<span className="flex-1">{item.label}</span>
-				{item.shortcut && (
+				{shortcut && (
 					<span className="ml-ui-5 whitespace-nowrap text-[11px] text-ui-gray-10">
-						{item.shortcut}
+						{shortcut}
 					</span>
 				)}
 			</Menubar.Item>

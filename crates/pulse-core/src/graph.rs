@@ -37,6 +37,11 @@ impl Graph {
         Ok(graph)
     }
 
+    pub fn with_id(mut self, id: Uuid) -> Self {
+        self.id = id;
+        self
+    }
+
     pub fn id(&self) -> Uuid {
         self.id
     }
@@ -125,8 +130,22 @@ impl Graph {
         to_node: Uuid,
         to_port: &str,
     ) -> Result<Uuid, Error> {
+        self.connect_with_id(Uuid::new_v4(), from_node, from_port, to_node, to_port)
+    }
+
+    pub fn connect_with_id(
+        &mut self,
+        id: Uuid,
+        from_node: Uuid,
+        from_port: &str,
+        to_node: Uuid,
+        to_port: &str,
+    ) -> Result<Uuid, Error> {
+        if self.connections.contains_key(&id) {
+            return Err(Error::DuplicateId(id.to_string()));
+        }
         self.validate_connection(from_node, from_port, to_node, to_port, true)?;
-        let connection = Connection::new(from_node, from_port, to_node, to_port);
+        let connection = Connection::new_with_id(id, from_node, from_port, to_node, to_port);
         let connection_id = connection.id();
         self.connections.insert(connection_id, connection);
         self.connection_order.push(connection_id);

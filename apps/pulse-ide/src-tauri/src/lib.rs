@@ -10,6 +10,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             windows::open_new_project_window,
             project::create_project,
+            project::save_project,
+            project::open_project,
             catalog::get_node_catalog,
             graph::get_graph,
             graph::apply_graph_action

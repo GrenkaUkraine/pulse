@@ -1,0 +1,60 @@
+import {
+	useGraphStore,
+	waitForGraphActions,
+} from "../features/graph-editor/graph.store";
+import {
+	openProjectFromFile,
+	saveCurrentProject,
+} from "../features/project/project.actions";
+import { openNewProjectWindow } from "../features/project-creation/project-creation.api";
+import type { ShortcutId } from "./shortcuts/shortcut.types";
+
+function changeHistory(type: "undo" | "redo") {
+	const state = useGraphStore.getState();
+	if (
+		state.status !== "ready" ||
+		state.openingProject ||
+		state.pending > 0 ||
+		state.nodes.some((node) => node.dragging)
+	)
+		return;
+	if (type === "undo" ? state.canUndo : state.canRedo)
+		void state.mutate({ type });
+}
+
+const commands: Partial<Record<ShortcutId, () => unknown>> = {
+	"new-project": () => waitForGraphActions().then(openNewProjectWindow),
+	"open-project": openProjectFromFile,
+	"save-project": saveCurrentProject,
+	"save-all": saveCurrentProject,
+	undo: () => changeHistory("undo"),
+	redo: () => changeHistory("redo"),
+	delete: () => {
+		const state = useGraphStore.getState();
+		const nodeIds = state.nodes
+			.filter((node) => node.selected)
+			.map((node) => node.id);
+		const edgeIds = state.edges
+			.filter((edge) => edge.selected)
+			.map((edge) => edge.id);
+		if (nodeIds.length || edgeIds.length) {
+			return state.mutate({ type: "deleteElements", nodeIds, edgeIds });
+		}
+	},
+};
+
+export function hasApplicationCommand(id: string): boolean {
+	return Object.keys(commands).includes(id);
+}
+
+export function runApplicationCommand(id: string): boolean {
+	if (!hasApplicationCommand(id)) return false;
+	const command = commands[id as ShortcutId];
+	if (!command) return false;
+	try {
+		void Promise.resolve(command()).catch(console.error);
+	} catch (error) {
+		console.error(error);
+	}
+	return true;
+}

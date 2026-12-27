@@ -31,6 +31,34 @@ impl GraphState {
         Ok(())
     }
 
+    pub(crate) fn open_project(&self, path: &Path) -> Result<GraphSnapshot, String> {
+        let (graph, path) = crate::project::open(path)?;
+        let mut editor = self
+            .0
+            .lock()
+            .map_err(|_| "Graph state is unavailable".to_owned())?;
+        editor.graph = graph;
+        editor.project_path = Some(path);
+        editor.undo.clear();
+        editor.redo.clear();
+        Ok(GraphSnapshot::from(&*editor))
+    }
+
+    pub(crate) fn save_project(&self, graph_id: Uuid) -> Result<(), String> {
+        let editor = self
+            .0
+            .lock()
+            .map_err(|_| "Graph state is unavailable".to_owned())?;
+        if editor.graph.id() != graph_id {
+            return Err("The active project has changed".to_owned());
+        }
+        let path = editor
+            .project_path
+            .as_deref()
+            .ok_or_else(|| "Create or open a project before saving".to_owned())?;
+        crate::project::save(&editor.graph, path)
+    }
+
     pub(crate) fn board(&self) -> Result<&'static BoardDefinition, String> {
         let editor = self
             .0
@@ -61,25 +89,25 @@ impl Default for GraphState {
         }))
     }
 }
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct NodeInstance {
-    id: Uuid,
-    type_id: String,
-    label: Option<String>,
-    enabled: bool,
-    position: NodePosition,
-    values: HashMap<String, Value>,
+    pub(crate) id: Uuid,
+    pub(crate) type_id: String,
+    pub(crate) label: Option<String>,
+    pub(crate) enabled: bool,
+    pub(crate) position: NodePosition,
+    pub(crate) values: HashMap<String, Value>,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct GraphConnection {
-    id: Uuid,
-    source: Uuid,
-    source_handle: String,
-    target: Uuid,
-    target_handle: String,
+    pub(crate) id: Uuid,
+    pub(crate) source: Uuid,
+    pub(crate) source_handle: String,
+    pub(crate) target: Uuid,
+    pub(crate) target_handle: String,
 }
 
 #[derive(Serialize)]

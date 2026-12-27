@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useApplicationShortcuts } from "./app/shortcuts/useApplicationShortcuts";
 import { useCatalogStore } from "./features/node-catalog/catalog.store";
 import { useProjectEvents } from "./features/project/useProjectEvents";
 import LeftActivityBar from "./layouts/components/LeftActivityBar.tsx";
@@ -9,6 +10,7 @@ import WorkbenchLayout from "./layouts/WorkbenchLayout";
 
 export default function App() {
 	useProjectEvents();
+	useApplicationShortcuts();
 	const loadCatalog = useCatalogStore((state) => state.loadCatalog);
 	useEffect(() => {
 		void loadCatalog();

@@ -1,8 +1,8 @@
-use crate::graph::{GraphConnection, GraphSnapshot, GraphState, NodeInstance};
-use pulse_core::{graph::Graph, project::ProjectPin};
-use serde::Serialize;
+mod file;
+
+use crate::graph::{GraphSnapshot, GraphState};
+use pulse_core::graph::Graph;
 use std::{
-    collections::BTreeMap,
     fs::{self, OpenOptions},
     io::{ErrorKind, Write},
     path::{Path, PathBuf},
@@ -10,38 +10,38 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ProjectFile<'a> {
-    format_version: u32,
-    name: &'a str,
-    board_id: &'a str,
-    pins: BTreeMap<&'a str, &'a ProjectPin>,
-    graph: ProjectGraph,
-}
-
-#[derive(Serialize)]
-struct ProjectGraph {
-    id: Uuid,
-    nodes: Vec<NodeInstance>,
-    connections: Vec<GraphConnection>,
-}
-
-impl<'a> From<&'a Graph> for ProjectFile<'a> {
-    fn from(graph: &'a Graph) -> Self {
-        let snapshot = GraphSnapshot::from(graph);
-        Self {
-            format_version: 1,
-            name: graph.name(),
-            board_id: graph.project().board_id(),
-            pins: graph.project().pins().collect(),
-            graph: ProjectGraph {
-                id: graph.id(),
-                nodes: snapshot.nodes,
-                connections: snapshot.edges,
-            },
-        }
+pub(crate) fn open(path: &Path) -> Result<(Graph, PathBuf), String> {
+    if !path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("pulse"))
+    {
+        return Err("Choose a .pulse project file".to_owned());
     }
+    let path = fs::canonicalize(path).map_err(|error| format!("Cannot open project: {error}"))?;
+    let data = fs::read(&path).map_err(|error| format!("Cannot read project: {error}"))?;
+    Ok((file::deserialize(&data)?, path))
+}
+
+pub(crate) fn save(graph: &Graph, path: &Path) -> Result<(), String> {
+    let data = file::serialize(graph)?;
+    let directory = path
+        .parent()
+        .ok_or_else(|| "Project folder is unavailable".to_owned())?;
+    let temporary = directory.join(format!(".pulse-{}.tmp", Uuid::new_v4()));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .map_err(|error| format!("Cannot create temporary project file: {error}"))?;
+    let result = file.write_all(&data).and_then(|_| file.sync_all());
+    drop(file);
+    let result = result.and_then(|_| fs::rename(&temporary, path));
+    if let Err(error) = result {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Cannot save project: {error}"));
+    }
+    Ok(())
 }
 
 fn validate_name(name: &str) -> Result<(), String> {
@@ -87,9 +87,7 @@ pub(crate) fn create(
         return Err("Choose an absolute project location".to_owned());
     }
     let graph = Graph::with_board(name, board_id).map_err(|error| error.to_string())?;
-    let mut data =
-        serde_json::to_vec_pretty(&ProjectFile::from(&graph)).map_err(|error| error.to_string())?;
-    data.push(b'\n');
+    let data = file::serialize(&graph)?;
     fs::create_dir_all(location)
         .map_err(|error| format!("Cannot create project location: {error}"))?;
     let directory = location.join(name);
@@ -144,4 +142,18 @@ pub(crate) async fn create_project(
         eprintln!("Failed to notify the editor about the project: {error}");
     }
     Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn save_project(app: AppHandle, graph_id: Uuid) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<GraphState>().save_project(graph_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn open_project(app: AppHandle, path: PathBuf) -> Result<GraphSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<GraphState>().open_project(&path))
+        .await
+        .map_err(|error| error.to_string())?
 }

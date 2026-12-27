@@ -1,0 +1,40 @@
+import type { ShortcutDefinition, ShortcutId } from "./shortcut.types";
+
+export const defaultShortcuts: Record<ShortcutId, ShortcutDefinition> = {
+	"new-project": { title: "New Project", bindings: [] },
+	"open-project": {
+		title: "Open Project",
+		bindings: [{ code: "KeyO", primary: true }],
+		allowInInput: true,
+	},
+	"save-project": {
+		title: "Save Project",
+		bindings: [{ code: "KeyS", primary: true }],
+		allowInInput: true,
+	},
+	"save-all": {
+		title: "Save All",
+		bindings: [{ code: "KeyS", primary: true, shift: true }],
+		allowInInput: true,
+	},
+	undo: { title: "Undo", bindings: [{ code: "KeyZ", primary: true }] },
+	redo: {
+		title: "Redo",
+		bindings: [
+			{ code: "KeyZ", primary: true, shift: true },
+			{ code: "KeyY", primary: true },
+		],
+	},
+	cut: { title: "Cut", bindings: [{ code: "KeyX", primary: true }] },
+	copy: { title: "Copy", bindings: [{ code: "KeyC", primary: true }] },
+	paste: { title: "Paste", bindings: [{ code: "KeyV", primary: true }] },
+	delete: {
+		title: "Delete",
+		bindings: [{ code: "Delete" }, { code: "Backspace" }],
+	},
+	"select-all": {
+		title: "Select All",
+		bindings: [{ code: "KeyA", primary: true }],
+	},
+	"full-screen": { title: "Full Screen", bindings: [{ code: "F11" }] },
+};

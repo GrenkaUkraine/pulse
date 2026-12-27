@@ -34,6 +34,11 @@ impl Node {
         })
     }
 
+    pub fn with_id(mut self, id: Uuid) -> Self {
+        self.id = id;
+        self
+    }
+
     pub fn label(&self) -> Option<&str> {
         self.label.as_ref().map(NonEmptyString::as_str)
     }
