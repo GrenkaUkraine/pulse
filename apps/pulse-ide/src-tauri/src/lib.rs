@@ -10,6 +10,25 @@ mod windows;
 pub fn run() {
     tauri::Builder::default()
         .manage(graph::GraphState::default())
+        .manage(project::events::ProjectEvents::default())
+        .on_window_event(|window, event| {
+            if window.label() == "main"
+                && let tauri::WindowEvent::CloseRequested { api, .. } = event
+            {
+                api.prevent_close();
+                use tauri::Manager;
+                for label in ["new-project", "project-preparation"] {
+                    if let Some(dialog) = window.app_handle().get_webview_window(label) {
+                        let _ = dialog.set_focus();
+                        return;
+                    }
+                }
+                window
+                    .app_handle()
+                    .state::<project::events::ProjectEvents>()
+                    .send(project::events::ProjectEvent::CloseRequested);
+            }
+        })
         .manage(tasks::TaskState::default())
         .manage(serial_monitor::SerialMonitorState::default())
         .invoke_handler(tauri::generate_handler![
@@ -28,6 +47,9 @@ pub fn run() {
             serial_monitor::clear_serial_monitor,
             serial_monitor::send_serial_message,
             tasks::cancel_project_build,
+            project::events::watch_project_events,
+            project::events::close_main_window,
+            project::close_project,
             project::create_project,
             project::save_project,
             project::open_project,

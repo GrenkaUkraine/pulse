@@ -5,10 +5,12 @@ import {
 } from "../features/graph-editor/graph.store";
 import { useOutputStore } from "../features/output/output.store";
 import {
+	closeApplication,
+	closeCurrentProject,
+	createNewProject,
 	openProjectFromFile,
 	saveCurrentProject,
 } from "../features/project/project.actions";
-import { openNewProjectWindow } from "../features/project-creation/project-creation.api";
 import { openProjectPreparationWindow } from "../features/project-preparation/preparation.api";
 import type { ShortcutId } from "./shortcuts/shortcut.types";
 
@@ -25,7 +27,12 @@ function changeHistory(type: "undo" | "redo") {
 		void state.mutate({ type });
 }
 
-type ApplicationCommandId = ShortcutId | "serial-monitor" | "output";
+type ApplicationCommandId =
+	| ShortcutId
+	| "serial-monitor"
+	| "output"
+	| "close-project"
+	| "exit";
 
 const commands: Partial<Record<ApplicationCommandId, () => unknown>> = {
 	"serial-monitor": () => useOutputStore.getState().show("serial-monitor"),
@@ -35,7 +42,9 @@ const commands: Partial<Record<ApplicationCommandId, () => unknown>> = {
 	"cancel-build": () => useBuildStore.getState().cancel(),
 	"prepare-project": () =>
 		waitForGraphActions().then(openProjectPreparationWindow),
-	"new-project": () => waitForGraphActions().then(openNewProjectWindow),
+	"new-project": createNewProject,
+	"close-project": closeCurrentProject,
+	exit: closeApplication,
 	"open-project": openProjectFromFile,
 	"save-project": saveCurrentProject,
 	"save-all": saveCurrentProject,

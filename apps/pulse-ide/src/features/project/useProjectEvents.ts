@@ -1,22 +1,13 @@
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useEffect } from "react";
 import { useGraphStore } from "../graph-editor/graph.store";
+import { closeApplication } from "./project.actions";
+import { watchProjectEvents } from "./project.api";
 
 export function useProjectEvents() {
 	useEffect(() => {
-		let disposed = false;
-		let unlisten: UnlistenFn | undefined;
-		void listen("project-opened", () => {
-			void useGraphStore.getState().loadGraph(true);
-		})
-			.then((stop) => {
-				if (disposed) stop();
-				else unlisten = stop;
-			})
-			.catch(console.error);
-		return () => {
-			disposed = true;
-			unlisten?.();
-		};
+		void watchProjectEvents((event) => {
+			if (event === "opened") void useGraphStore.getState().loadGraph(true);
+			if (event === "closeRequested") void closeApplication();
+		}).catch(console.error);
 	}, []);
 }

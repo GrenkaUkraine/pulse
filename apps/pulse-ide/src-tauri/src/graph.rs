@@ -24,6 +24,7 @@ impl GraphState {
             .lock()
             .map_err(|_| "Graph state is unavailable".to_owned())?;
         let (graph, path) = crate::project::create(name, location, board_id)?;
+        editor.saved = graph.clone();
         editor.graph = graph;
         editor.project_path = Some(path);
         editor.undo.clear();
@@ -37,6 +38,7 @@ impl GraphState {
             .0
             .lock()
             .map_err(|_| "Graph state is unavailable".to_owned())?;
+        editor.saved = graph.clone();
         editor.graph = graph;
         editor.project_path = Some(path);
         editor.undo.clear();
@@ -44,19 +46,35 @@ impl GraphState {
         Ok(GraphSnapshot::from(&*editor))
     }
 
-    pub(crate) fn save_project(&self, graph_id: Uuid) -> Result<(), String> {
-        let editor = self
+    pub(crate) fn save_project(
+        &self,
+        graph_id: Uuid,
+        path: Option<PathBuf>,
+    ) -> Result<GraphSnapshot, String> {
+        let mut editor = self
             .0
             .lock()
             .map_err(|_| "Graph state is unavailable".to_owned())?;
         if editor.graph.id() != graph_id {
             return Err("The active project has changed".to_owned());
         }
-        let path = editor
-            .project_path
-            .as_deref()
-            .ok_or_else(|| "Create or open a project before saving".to_owned())?;
-        crate::project::save(&editor.graph, path)
+        let path = path
+            .or_else(|| editor.project_path.clone())
+            .ok_or_else(|| "Choose a project file before saving".to_owned())?;
+        crate::project::save(&editor.graph, &path)?;
+        let path = std::fs::canonicalize(&path).map_err(|error| error.to_string())?;
+        editor.project_path = Some(path);
+        editor.saved = editor.graph.clone();
+        Ok(GraphSnapshot::from(&*editor))
+    }
+
+    pub(crate) fn close_project(&self) -> Result<GraphSnapshot, String> {
+        let mut editor = self
+            .0
+            .lock()
+            .map_err(|_| "Graph state is unavailable".to_owned())?;
+        *editor = EditorState::default();
+        Ok(GraphSnapshot::from(&*editor))
     }
 
     pub(crate) fn project_context(&self) -> Result<(Graph, PathBuf), String> {
@@ -86,19 +104,28 @@ impl GraphState {
 
 struct EditorState {
     graph: Graph,
+    saved: Graph,
     project_path: Option<PathBuf>,
     undo: VecDeque<Graph>,
     redo: Vec<Graph>,
 }
 
-impl Default for GraphState {
+impl Default for EditorState {
     fn default() -> Self {
-        Self(Mutex::new(EditorState {
-            graph: Graph::new("Untitled").expect("valid graph name"),
+        let graph = Graph::new("Untitled").expect("valid graph name");
+        Self {
+            saved: graph.clone(),
+            graph,
             project_path: None,
             undo: VecDeque::new(),
             redo: Vec::new(),
-        }))
+        }
+    }
+}
+
+impl Default for GraphState {
+    fn default() -> Self {
+        Self(Mutex::new(EditorState::default()))
     }
 }
 #[derive(Deserialize, Serialize)]
@@ -132,6 +159,7 @@ pub(crate) struct GraphSnapshot {
     pub(crate) edges: Vec<GraphConnection>,
     can_undo: bool,
     can_redo: bool,
+    dirty: bool,
 }
 
 #[derive(Serialize)]
@@ -162,6 +190,7 @@ impl From<&EditorState> for GraphSnapshot {
         snapshot.project_path = state.project_path.clone();
         snapshot.can_undo = !state.undo.is_empty();
         snapshot.can_redo = !state.redo.is_empty();
+        snapshot.dirty = state.graph != state.saved;
         snapshot
     }
 }
@@ -229,6 +258,7 @@ impl From<&Graph> for GraphSnapshot {
             edges,
             can_undo: false,
             can_redo: false,
+            dirty: false,
         }
     }
 }

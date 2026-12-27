@@ -7,7 +7,12 @@ import {
 } from "@xyflow/react";
 import { create } from "zustand";
 import { useCatalogStore } from "../node-catalog/catalog.store";
-import { openProject, saveProject } from "../project/project.api";
+import {
+	closeProject,
+	openProject,
+	saveProject,
+	selectSaveProjectFile,
+} from "../project/project.api";
 import type { ProjectSettings } from "../project/project.types";
 import { pinModeLabels } from "../project/project.types";
 import { previewConnection } from "./connection-preview";
@@ -33,6 +38,10 @@ interface GraphState {
 	loadGraph: (reload?: boolean) => Promise<void>;
 	openProject: (path: string) => Promise<boolean>;
 	openingProject: boolean;
+	transitioning: boolean;
+	dirty: boolean;
+	saving: boolean;
+	closeProject: () => Promise<boolean>;
 	saveProject: () => Promise<boolean>;
 	mutate: (action: GraphAction) => Promise<boolean>;
 	onNodesChange: (changes: NodeChange<PulseNodeType>[]) => void;
@@ -51,7 +60,30 @@ const pendingPositions = new Map<
 >();
 
 export async function waitForGraphActions(): Promise<void> {
-	await queue;
+	let current: Promise<unknown>;
+	do {
+		current = queue;
+		await current;
+	} while (current !== queue);
+}
+
+export async function flushGraphChanges(): Promise<boolean> {
+	const state = useGraphStore.getState();
+	const moving = state.nodes
+		.filter((node) => node.dragging)
+		.map(({ id, position }) => ({ id, position }));
+	const commit = moving.length
+		? state.mutate({ type: "moveNodes", nodes: moving })
+		: Promise.resolve(true);
+	if (moving.length)
+		useGraphStore.setState({
+			nodes: state.nodes.map((node) =>
+				node.dragging ? { ...node, dragging: false } : node,
+			),
+		});
+	const committed = await commit;
+	await waitForGraphActions();
+	return committed;
 }
 
 function applySnapshot(snapshot: GraphSnapshot) {
@@ -85,7 +117,7 @@ function applySnapshot(snapshot: GraphSnapshot) {
 						capabilities: pin.capabilities,
 						label: [pin.label, pin.name, pinModeLabels[pin.mode]]
 							.filter(Boolean)
-							.join(" · "),
+							.join(" В· "),
 					})),
 				values: instance.values,
 			},
@@ -108,6 +140,7 @@ function applySnapshot(snapshot: GraphSnapshot) {
 		edges,
 		canUndo: snapshot.canUndo,
 		canRedo: snapshot.canRedo,
+		dirty: snapshot.dirty,
 		status: "ready",
 	});
 }
@@ -116,6 +149,9 @@ export const useGraphStore = create<GraphState>((set, get) => ({
 	graphId: null,
 	projectPath: null,
 	openingProject: false,
+	transitioning: false,
+	dirty: false,
+	saving: false,
 	project: null,
 	nodes: [],
 	edges: [],
@@ -182,36 +218,53 @@ export const useGraphStore = create<GraphState>((set, get) => ({
 		queue = job;
 		return job;
 	},
-	saveProject() {
-		const { graphId, projectPath, status } = get();
+	async closeProject() {
+		try {
+			const snapshot = await closeProject();
+			pendingConnections.clear();
+			pendingPositions.clear();
+			confirmedIds.clear();
+			set({ nodes: [], edges: [] });
+			applySnapshot(snapshot);
+			return true;
+		} catch (error) {
+			console.error("Failed to close project:", error);
+			return false;
+		}
+	},
+	async saveProject() {
+		const { graphId, projectPath, project, status } = get();
 		if (
 			get().openingProject ||
+			get().saving ||
 			status !== "ready" ||
 			!graphId ||
-			!projectPath
-		) {
-			console.error("Create or open a project before saving");
-			return Promise.resolve(false);
-		}
-		const moving = get()
-			.nodes.filter((node) => node.dragging)
-			.map(({ id, position }) => ({ id, position }));
-		if (moving.length > 0)
-			void get().mutate({ type: "moveNodes", nodes: moving });
-		const job = queue.then(async () => {
-			try {
-				await saveProject(graphId);
+			!project
+		)
+			return false;
+		set({ saving: true });
+		try {
+			if (!(await flushGraphChanges())) return false;
+			const path = projectPath
+				? undefined
+				: await selectSaveProjectFile(project.name);
+			if (path === null) return false;
+			const job = queue.then(async () => {
+				const snapshot = await saveProject(graphId, path);
+				applySnapshot(snapshot);
 				return true;
-			} catch (reason) {
-				console.error("Failed to save project:", reason);
-				return false;
-			}
-		});
-		queue = job;
-		return job;
+			});
+			queue = job.catch(() => undefined);
+			return await job;
+		} catch (error) {
+			console.error("Failed to save project:", error);
+			return false;
+		} finally {
+			set({ saving: false });
+		}
 	},
 	mutate(action) {
-		if (get().openingProject || get().status !== "ready")
+		if (get().openingProject || get().transitioning || get().status !== "ready")
 			return Promise.resolve(false);
 		if (
 			(action.type === "undo" || action.type === "redo") &&
@@ -298,7 +351,7 @@ export const useGraphStore = create<GraphState>((set, get) => ({
 		return job;
 	},
 	onNodesChange(changes) {
-		if (get().openingProject) return;
+		if (get().openingProject || get().transitioning) return;
 		const localChanges = changes.filter(
 			(change) =>
 				change.type === "position" ||

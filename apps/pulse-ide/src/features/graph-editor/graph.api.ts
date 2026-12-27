@@ -18,6 +18,7 @@ export interface GraphSnapshot {
 	edges: GraphConnection[];
 	canUndo: boolean;
 	canRedo: boolean;
+	dirty: boolean;
 }
 
 export type GraphAction =

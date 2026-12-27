@@ -57,6 +57,13 @@ export default function TitleBar() {
 			state.status === "ready" &&
 			!state.openingProject,
 	);
+	const projectName = useGraphStore((state) => state.project?.name);
+	const dirty = useGraphStore(
+		(state) =>
+			state.dirty ||
+			state.pending > 0 ||
+			state.nodes.some((node) => node.dragging),
+	);
 	const canUndo = useGraphStore((state) => state.canUndo);
 	const canRedo = useGraphStore((state) => state.canRedo);
 	const mutate = useGraphStore((state) => state.mutate);
@@ -96,7 +103,15 @@ export default function TitleBar() {
 				</ToolbarGroup>
 			)}
 
-			<div data-tauri-drag-region className="flex-1 self-stretch" />
+			<div
+				data-tauri-drag-region
+				className="flex min-w-0 flex-1 items-center justify-center self-stretch px-ui-2"
+			>
+				<span className="pointer-events-none truncate text-xs text-ui-muted">
+					{projectName}
+					{dirty ? " *" : ""}
+				</span>
+			</div>
 
 			<div className="flex shrink-0">
 				{!menuOpen && (

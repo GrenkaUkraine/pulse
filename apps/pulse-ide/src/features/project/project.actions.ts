@@ -1,18 +1,12 @@
 import { useGraphStore } from "../graph-editor/graph.store";
-import { selectProjectFile } from "./project.api";
+import { openNewProjectWindow } from "../project-creation/project-creation.api";
+import { closeMainWindow, selectProjectFile } from "./project.api";
+import { withProjectGuard } from "./project.guard";
+import { commitActiveInput } from "./project.inputs";
+
+export { commitActiveInput } from "./project.inputs";
 
 let selectingProject = false;
-
-export function commitActiveInput() {
-	const active = document.activeElement;
-	if (
-		active instanceof HTMLElement &&
-		active.matches("input, textarea, [contenteditable='true']")
-	) {
-		active.blur();
-		active.focus({ preventScroll: true });
-	}
-}
 
 export function saveCurrentProject(): Promise<boolean> {
 	commitActiveInput();
@@ -28,11 +22,25 @@ export async function openProjectFromFile(): Promise<boolean> {
 			useGraphStore.getState().projectPath ?? undefined,
 		);
 		if (path === null) return false;
-		return await useGraphStore.getState().openProject(path);
+		return await withProjectGuard(() =>
+			useGraphStore.getState().openProject(path),
+		);
 	} catch (reason) {
 		console.error("Failed to open project:", reason);
 		return false;
 	} finally {
 		selectingProject = false;
 	}
+}
+
+export function createNewProject(): Promise<boolean> {
+	return withProjectGuard(openNewProjectWindow);
+}
+
+export function closeCurrentProject(): Promise<boolean> {
+	return withProjectGuard(() => useGraphStore.getState().closeProject());
+}
+
+export function closeApplication(): Promise<boolean> {
+	return withProjectGuard(closeMainWindow);
 }

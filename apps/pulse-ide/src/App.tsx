@@ -3,9 +3,11 @@ import { useApplicationShortcuts } from "./app/shortcuts/useApplicationShortcuts
 import { useBuildStore } from "./features/build/build.store";
 import { useBuildEvents } from "./features/build/useBuildEvents";
 import { useSerialPorts } from "./features/devices/useSerialPorts";
+import { useGraphStore } from "./features/graph-editor/graph.store";
 import { useCatalogStore } from "./features/node-catalog/catalog.store";
 import { useOutputStore } from "./features/output/output.store";
 import { useProjectEvents } from "./features/project/useProjectEvents";
+import { useProjectTitle } from "./features/project/useProjectTitle";
 import { useSerialMonitorEvents } from "./features/serial-monitor/useSerialMonitorEvents";
 import LeftActivityBar from "./layouts/components/LeftActivityBar.tsx";
 import RightActivityBar from "./layouts/components/RightActivityBar.tsx";
@@ -15,6 +17,8 @@ import WorkbenchLayout from "./layouts/WorkbenchLayout";
 
 export default function App() {
 	useProjectEvents();
+	useProjectTitle();
+	const transitioning = useGraphStore((state) => state.transitioning);
 	useBuildEvents();
 	useSerialPorts();
 	useSerialMonitorEvents();
@@ -35,7 +39,10 @@ export default function App() {
 	}, [buildReveal, showOutput]);
 
 	return (
-		<main className="flex h-screen flex-col overflow-hidden bg-linear-to-br from-ui-accent-10/15 bg-ui-background">
+		<main
+			inert={transitioning}
+			className="flex h-screen flex-col overflow-hidden bg-linear-to-br from-ui-accent-10/15 bg-ui-background"
+		>
 			<TitleBar />
 			<div className="flex min-h-0 flex-1 items-stretch">
 				<LeftActivityBar

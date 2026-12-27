@@ -1,3 +1,4 @@
+pub(crate) mod events;
 mod file;
 
 use crate::graph::{GraphSnapshot, GraphState};
@@ -7,7 +8,7 @@ use std::{
     io::{ErrorKind, Write},
     path::{Path, PathBuf},
 };
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 use uuid::Uuid;
 
 pub(crate) fn open(path: &Path) -> Result<(Graph, PathBuf), String> {
@@ -24,6 +25,14 @@ pub(crate) fn open(path: &Path) -> Result<(Graph, PathBuf), String> {
 }
 
 pub(crate) fn save(graph: &Graph, path: &Path) -> Result<(), String> {
+    if !path.is_absolute()
+        || !path
+            .extension()
+            .and_then(|value| value.to_str())
+            .is_some_and(|value| value.eq_ignore_ascii_case("pulse"))
+    {
+        return Err("Choose an absolute .pulse project file path".to_owned());
+    }
     let data = file::serialize(graph)?;
     let directory = path
         .parent()
@@ -141,17 +150,22 @@ pub(crate) async fn create_project(
     .await;
     let _ = window.set_closable(true);
     result.map_err(|error| error.to_string())??;
-    if let Err(error) = app.emit_to("main", "project-opened", ()) {
-        eprintln!("Failed to notify the editor about the project: {error}");
-    }
+    app.state::<events::ProjectEvents>()
+        .send(events::ProjectEvent::Opened);
     Ok(())
 }
 
 #[tauri::command]
-pub(crate) async fn save_project(app: AppHandle, graph_id: Uuid) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || app.state::<GraphState>().save_project(graph_id))
-        .await
-        .map_err(|error| error.to_string())?
+pub(crate) async fn save_project(
+    app: AppHandle,
+    graph_id: Uuid,
+    path: Option<PathBuf>,
+) -> Result<GraphSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<GraphState>().save_project(graph_id, path)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -160,6 +174,19 @@ pub(crate) async fn open_project(app: AppHandle, path: PathBuf) -> Result<GraphS
         let serial = app.state::<crate::serial_monitor::SerialMonitorState>();
         let _control = serial.lock()?;
         let snapshot = app.state::<GraphState>().open_project(&path)?;
+        serial.reset(&app)?;
+        Ok(snapshot)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn close_project(app: AppHandle) -> Result<GraphSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let serial = app.state::<crate::serial_monitor::SerialMonitorState>();
+        let _control = serial.lock()?;
+        let snapshot = app.state::<GraphState>().close_project()?;
         serial.reset(&app)?;
         Ok(snapshot)
     })
