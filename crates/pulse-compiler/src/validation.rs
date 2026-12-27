@@ -1,4 +1,4 @@
-use crate::error::Error;
+use crate::{control_flow::ControlFlow, error::Error};
 use pulse_core::{
     board::BoardDefinition,
     connection::Connection,
@@ -59,7 +59,6 @@ pub fn inspect(graph: &Graph) -> Result<ValidationResult, Vec<Error>> {
     let loop_entry = entry(EntryTarget::Loop);
     let mut execution = HashMap::<Uuid, Vec<&Connection>>::new();
     let mut data = HashMap::<Uuid, Vec<&Connection>>::new();
-    let mut parents = HashMap::new();
     let mut connected_inputs = HashSet::new();
     for connection in graph.connections() {
         let source = graph.get_node(connection.from_node()).unwrap();
@@ -67,7 +66,6 @@ pub fn inspect(graph: &Graph) -> Result<ValidationResult, Vec<Error>> {
         match port.kind() {
             PortKind::Execution => {
                 execution.entry(source.id()).or_default().push(connection);
-                parents.insert(connection.to_node(), source.id());
             }
             PortKind::Data => {
                 data.entry(connection.to_node())
@@ -90,16 +88,21 @@ pub fn inspect(graph: &Graph) -> Result<ValidationResult, Vec<Error>> {
         let node = graph.get_node(*id).unwrap();
         errors.extend(validate_node(graph, node, board, &connected_inputs));
     }
-    let completed_setup = setup_nodes(graph, setup, &execution);
-    for id in execution_ids {
-        errors.extend(validate_data_order(
-            graph,
-            id,
-            &parents,
-            &data,
-            loop_entry,
-            &completed_setup,
-        ));
+    let setup_flow = setup.and_then(|root| ControlFlow::new(graph, root));
+    let loop_flow = loop_entry.and_then(|root| ControlFlow::new(graph, root));
+    if let Some(flow) = &setup_flow {
+        for id in &flow.nodes {
+            errors.extend(validate_data_order(graph, *id, &flow.before[id], &data));
+        }
+    }
+    if let Some(flow) = &loop_flow {
+        for id in &flow.nodes {
+            let mut available = flow.before[id].clone();
+            if let Some(setup) = &setup_flow {
+                available.extend(&setup.completed);
+            }
+            errors.extend(validate_data_order(graph, *id, &available, &data));
+        }
     }
     let mut unique = Vec::new();
     for error in errors {
@@ -256,52 +259,13 @@ fn validate_node(
     errors
 }
 
-fn setup_nodes(
-    graph: &Graph,
-    setup: Option<Uuid>,
-    execution: &HashMap<Uuid, Vec<&Connection>>,
-) -> HashSet<Uuid> {
-    let mut nodes = HashSet::new();
-    let mut current = setup;
-    while let Some(id) = current {
-        if !nodes.insert(id) {
-            break;
-        }
-        let node = graph.get_node(id).unwrap();
-        let outputs = node.ports().filter(|port| {
-            port.kind() == &PortKind::Execution && port.direction() == &PortDirection::Output
-        });
-        if outputs.count() != 1 {
-            break;
-        }
-        current = execution
-            .get(&id)
-            .and_then(|edges| edges.first())
-            .map(|edge| edge.to_node());
-    }
-    nodes
-}
-
 fn validate_data_order(
     graph: &Graph,
     node_id: Uuid,
-    parents: &HashMap<Uuid, Uuid>,
+    available: &HashSet<Uuid>,
     data: &HashMap<Uuid, Vec<&Connection>>,
-    loop_entry: Option<Uuid>,
-    completed_setup: &HashSet<Uuid>,
 ) -> Vec<Error> {
     let mut errors = Vec::new();
-    let mut ancestors = HashSet::new();
-    let mut current = node_id;
-    while let Some(parent) = parents.get(&current) {
-        if !ancestors.insert(*parent) {
-            break;
-        }
-        current = *parent;
-    }
-    if loop_entry.is_some_and(|entry| node_id == entry || ancestors.contains(&entry)) {
-        ancestors.extend(completed_setup);
-    }
     let mut visited = HashSet::new();
     let mut stack = vec![node_id];
     while let Some(consumer) = stack.pop() {
@@ -315,7 +279,7 @@ fn validate_data_order(
                     port.kind() == &PortKind::Execution && port.direction() == &PortDirection::Input
                 });
                 if requires_execution {
-                    if !ancestors.contains(&source.id()) {
+                    if !available.contains(&source.id()) {
                         errors.push(Error::ValueBeforeExecution {
                             node_id: consumer,
                             port_id: edge.to_port().to_owned(),

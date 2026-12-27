@@ -6,7 +6,10 @@ export function getPinLimit(pin: NodePinDefinition): number {
 	if (pin.maxConnections === null) return Infinity;
 	const limit =
 		pin.maxConnections ??
-		(pin.direction === "input" || pin.dataType === "execution" ? 1 : Infinity);
+		((pin.direction === "input" && pin.dataType !== "execution") ||
+		(pin.direction === "output" && pin.dataType === "execution")
+			? 1
+			: Infinity);
 	if (limit === Infinity) return limit;
 	return Number.isSafeInteger(limit) && limit >= 0 ? limit : 0;
 }

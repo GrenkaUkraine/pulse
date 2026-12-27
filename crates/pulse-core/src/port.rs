@@ -48,7 +48,8 @@ impl Port {
         }
 
         let max_connections = match (&direction, &kind) {
-            (PortDirection::Input, _) | (_, PortKind::Execution) => Some(1),
+            (PortDirection::Input, PortKind::Data)
+            | (PortDirection::Output, PortKind::Execution) => Some(1),
             _ => None,
         };
         Ok(Self {

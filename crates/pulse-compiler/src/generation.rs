@@ -1,7 +1,7 @@
-use crate::{context::Context, error::Error, validation};
+use crate::{context::Context, control_flow::ControlFlow, error::Error, validation};
 use pulse_core::{graph::Graph, project::PinMode};
 use pulse_nodes::codegen::Codegen;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 enum Step {
@@ -57,6 +57,12 @@ pub fn generate(graph: &Graph) -> Result<String, Error> {
 }
 
 fn chain(context: &Context<'_>, root: Option<Uuid>) -> Result<String, Error> {
+    if let Some(root) = root {
+        let flow = ControlFlow::new(context.graph, root).expect("validated execution flow");
+        if flow.has_merges {
+            return merged_chain(context, &flow);
+        }
+    }
     let mut source = String::new();
     let mut stack = Vec::new();
     if let Some(root) = root {
@@ -113,4 +119,67 @@ fn line(source: &mut String, indent: usize, value: &str) {
     source.push_str(&"    ".repeat(indent));
     source.push_str(value);
     source.push('\n');
+}
+
+fn merged_chain(context: &Context<'_>, flow: &ControlFlow) -> Result<String, Error> {
+    let labels: HashMap<_, _> = flow
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(index, id)| (*id, format!("pulse_step_{index}")))
+        .collect();
+    let mut source = String::new();
+    jump(&mut source, 1, flow.nodes.first().copied(), &labels);
+    for id in &flow.nodes {
+        line(&mut source, 1, &format!("{}: {{", labels[id]));
+        match &context.definitions[id].codegen {
+            Codegen::Entry { next, .. } => jump(&mut source, 2, context.next(*id, next), &labels),
+            Codegen::Statement { template, next, .. } => {
+                for statement in context.render(*id, template)?.trim_end().lines() {
+                    line(&mut source, 2, statement);
+                }
+                jump(&mut source, 2, context.next(*id, next), &labels);
+            }
+            Codegen::Branch {
+                condition,
+                branches,
+                ..
+            } => {
+                line(
+                    &mut source,
+                    2,
+                    &format!("if ({}) {{", context.input(*id, condition)?.code),
+                );
+                jump(
+                    &mut source,
+                    3,
+                    context.next(*id, &branches.when_true),
+                    &labels,
+                );
+                line(&mut source, 2, "} else {");
+                jump(
+                    &mut source,
+                    3,
+                    context.next(*id, &branches.when_false),
+                    &labels,
+                );
+                line(&mut source, 2, "}");
+            }
+            Codegen::Expression { .. } => {
+                return Err(Error::InvalidCodegen {
+                    node_id: *id,
+                    message: "expression cannot appear in an execution chain".to_owned(),
+                });
+            }
+        }
+        line(&mut source, 1, "}");
+    }
+    Ok(source)
+}
+
+fn jump(source: &mut String, indent: usize, next: Option<Uuid>, labels: &HashMap<Uuid, String>) {
+    match next {
+        Some(next) => line(source, indent, &format!("goto {};", labels[&next])),
+        None => line(source, indent, "return;"),
+    }
 }

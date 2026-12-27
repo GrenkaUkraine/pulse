@@ -11,7 +11,7 @@ use pulse_nodes::{
     definition::NodeDefinition,
 };
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fmt::Write,
 };
 use uuid::Uuid;
@@ -48,7 +48,6 @@ impl<'a> Context<'a> {
             .collect();
         let mut inputs = HashMap::new();
         let mut execution = HashMap::new();
-        let mut incoming_execution = HashSet::new();
         let mut dependencies: HashMap<_, usize> = nodes.iter().map(|id| (*id, 0)).collect();
         let mut consumers = HashMap::<Uuid, Vec<Uuid>>::new();
         for edge in graph.connections() {
@@ -83,12 +82,6 @@ impl<'a> Context<'a> {
                         return Err(Error::MultipleConnections {
                             node_id: edge.from_node(),
                             port_id: edge.from_port().to_owned(),
-                        });
-                    }
-                    if !incoming_execution.insert(input) {
-                        return Err(Error::MultipleConnections {
-                            node_id: edge.to_node(),
-                            port_id: edge.to_port().to_owned(),
                         });
                     }
                 }
