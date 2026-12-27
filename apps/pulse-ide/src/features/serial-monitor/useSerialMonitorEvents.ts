@@ -1,34 +1,21 @@
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useEffect } from "react";
 import { useDeviceStore } from "../devices/device.store";
 import { useGraphStore } from "../graph-editor/graph.store";
 import { getSerialMonitorState } from "./serial-monitor.api";
 import { useSerialMonitorStore } from "./serial-monitor.store";
-import type { SerialMonitorSnapshot } from "./serial-monitor.types";
 
 export function useSerialMonitorEvents() {
 	useEffect(() => {
 		let disposed = false;
-		let unlisten: UnlistenFn | undefined;
-		async function connect() {
-			const stop = await listen<SerialMonitorSnapshot>(
-				"serial-monitor-updated",
-				(event) => {
-					if (!disposed) useSerialMonitorStore.getState().accept(event.payload);
-				},
-			);
-			if (disposed) {
-				stop();
-				return;
-			}
-			unlisten = stop;
-			const snapshot = await getSerialMonitorState();
-			if (!disposed) useSerialMonitorStore.getState().accept(snapshot);
-		}
-		void connect().catch(console.error);
+		void getSerialMonitorState((snapshot) => {
+			useSerialMonitorStore.getState().accept(snapshot);
+		})
+			.then((snapshot) => {
+				if (!disposed) useSerialMonitorStore.getState().accept(snapshot);
+			})
+			.catch(console.error);
 		return () => {
 			disposed = true;
-			unlisten?.();
 		};
 	}, []);
 

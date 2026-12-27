@@ -1,10 +1,10 @@
-use pulse_platformio::CancellationToken;
+use pulse_platformio::{CancellationToken, SerialMessage};
 use serde::Serialize;
 use std::{
-    sync::{Mutex, MutexGuard},
+    sync::{Mutex, MutexGuard, mpsc::SyncSender},
     thread::JoinHandle,
 };
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Manager, ipc::Channel};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -32,6 +32,7 @@ pub(crate) struct MonitorSnapshot {
 pub(super) struct Worker {
     pub cancel: CancellationToken,
     pub handle: JoinHandle<()>,
+    pub sender: SyncSender<SerialMessage>,
 }
 
 #[derive(Default)]
@@ -43,6 +44,7 @@ pub(super) struct Monitor {
 #[derive(Default)]
 pub(crate) struct SerialMonitorState {
     control: Mutex<()>,
+    updates: Mutex<Option<Channel<MonitorSnapshot>>>,
     pub(super) monitor: Mutex<Monitor>,
 }
 
@@ -51,6 +53,14 @@ impl SerialMonitorState {
         self.control
             .lock()
             .map_err(|_| "Serial monitor is unavailable".to_owned())
+    }
+
+    pub fn subscribe(&self, updates: Channel<MonitorSnapshot>) -> Result<MonitorSnapshot, String> {
+        *self
+            .updates
+            .lock()
+            .map_err(|_| "Serial monitor updates are unavailable".to_owned())? = Some(updates);
+        self.snapshot()
     }
 
     pub fn snapshot(&self) -> Result<MonitorSnapshot, String> {
@@ -133,5 +143,15 @@ impl SerialMonitorState {
 }
 
 pub(super) fn emit(app: &AppHandle, snapshot: MonitorSnapshot) {
-    let _ = app.emit_to("main", "serial-monitor-updated", snapshot);
+    let state = app.state::<SerialMonitorState>();
+    let updates = state
+        .updates
+        .lock()
+        .ok()
+        .and_then(|updates| updates.clone());
+    if let Some(updates) = updates
+        && let Err(error) = updates.send(snapshot)
+    {
+        eprintln!("Failed to send serial monitor update: {error}");
+    }
 }

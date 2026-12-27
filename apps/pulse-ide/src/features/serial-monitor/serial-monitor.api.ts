@@ -1,8 +1,12 @@
-import { invoke } from "@tauri-apps/api/core";
-import type { SerialMonitorSnapshot } from "./serial-monitor.types";
+import { Channel, invoke } from "@tauri-apps/api/core";
+import type { LineEnding, SerialMonitorSnapshot } from "./serial-monitor.types";
 
-export function getSerialMonitorState(): Promise<SerialMonitorSnapshot> {
-	return invoke("get_serial_monitor_state");
+export function getSerialMonitorState(
+	onUpdate: (snapshot: SerialMonitorSnapshot) => void,
+): Promise<SerialMonitorSnapshot> {
+	const onUpdateChannel = new Channel<SerialMonitorSnapshot>();
+	onUpdateChannel.onmessage = onUpdate;
+	return invoke("get_serial_monitor_state", { onUpdate: onUpdateChannel });
 }
 
 export function startSerialMonitor(
@@ -20,4 +24,12 @@ export function stopSerialMonitor(
 
 export function clearSerialMonitor(): Promise<SerialMonitorSnapshot> {
 	return invoke("clear_serial_monitor");
+}
+
+export function sendSerialMessage(
+	sessionId: string,
+	message: string,
+	lineEnding: LineEnding,
+): Promise<void> {
+	return invoke("send_serial_message", { sessionId, message, lineEnding });
 }

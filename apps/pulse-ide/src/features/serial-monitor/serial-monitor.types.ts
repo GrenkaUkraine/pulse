@@ -8,3 +8,5 @@ export interface SerialMonitorSnapshot {
 	text: string;
 	error: string | null;
 }
+
+export type LineEnding = "none" | "lf" | "cr" | "crlf";

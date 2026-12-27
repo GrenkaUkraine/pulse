@@ -7,7 +7,7 @@ mod runtime;
 mod task;
 mod workspace;
 
-pub use monitor::SerialMonitor;
+pub use monitor::{SerialMessage, SerialMonitor};
 pub use ports::{SerialPortInfo, serial_ports};
 use pulse_core::graph::Graph;
 use std::{

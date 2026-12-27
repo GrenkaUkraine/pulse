@@ -26,6 +26,7 @@ pub fn run() {
             serial_monitor::start_serial_monitor,
             serial_monitor::stop_serial_monitor,
             serial_monitor::clear_serial_monitor,
+            serial_monitor::send_serial_message,
             tasks::cancel_project_build,
             project::create_project,
             project::save_project,

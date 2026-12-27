@@ -1,3 +1,4 @@
+import SerialMonitorInput from "./SerialMonitorInput";
 import SerialMonitorOutput from "./SerialMonitorOutput";
 import SerialMonitorToolbar from "./SerialMonitorToolbar";
 
@@ -6,6 +7,7 @@ export default function SerialMonitorPanel() {
 		<>
 			<SerialMonitorToolbar />
 			<SerialMonitorOutput />
+			<SerialMonitorInput />
 		</>
 	);
 }
