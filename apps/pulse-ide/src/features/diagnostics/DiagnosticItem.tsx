@@ -19,7 +19,7 @@ export default function DiagnosticItem({
 			type="button"
 			disabled={!onSelect}
 			onClick={onSelect}
-			className="flex w-full items-start gap-ui-2 border-b border-ui-border px-ui-3 py-ui-2 text-left outline-none enabled:hover:bg-ui-gray-3 focus-visible:bg-ui-accent-3"
+			className="flex w-full items-start gap-ui-2 px-ui-3 py-ui-2 text-left outline-none enabled:hover:bg-ui-gray-3 focus-visible:bg-ui-accent-3"
 		>
 			<ExclamationCircleIcon
 				aria-hidden="true"

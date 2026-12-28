@@ -2,6 +2,7 @@
 @import "@xyflow/react/dist/style.css";
 
 @theme inline {
+	--font-output: "JetBrains Mono Variable", monospace;
 	--color-ui-background: var(--color-background);
 	--color-ui-surface: var(--color-surface);
 	--color-ui-panel: var(--color-panel-solid);

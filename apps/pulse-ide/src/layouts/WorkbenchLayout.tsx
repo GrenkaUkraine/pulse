@@ -55,7 +55,7 @@ export default function WorkbenchLayout({
 				</Panel>
 				{outputOpen && (
 					<>
-						<PanelSeparator direction="vertical" label="Resize output panel" />
+						<PanelSeparator direction="vertical" label="Resize tool panel" />
 						<Panel
 							id="output"
 							defaultSize="180px"

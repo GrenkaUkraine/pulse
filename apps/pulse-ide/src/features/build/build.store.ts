@@ -16,9 +16,17 @@ import {
 	startProjectUpload,
 } from "./build.api";
 
-type ProjectTaskKind = "build" | "upload";
+export type ProjectTaskKind = "build" | "upload";
+
+interface TaskResult {
+	snapshot: TaskSnapshot | null;
+	error: string | null;
+}
 
 interface BuildState {
+	selectedKind: ProjectTaskKind;
+	results: Record<ProjectTaskKind, TaskResult>;
+	select: (kind: ProjectTaskKind) => void;
 	kind: ProjectTaskKind;
 	snapshot: TaskSnapshot | null;
 	starting: boolean;
@@ -29,6 +37,12 @@ interface BuildState {
 }
 
 export const useBuildStore = create<BuildState>((set, get) => ({
+	selectedKind: "build",
+	results: {
+		build: { snapshot: null, error: null },
+		upload: { snapshot: null, error: null },
+	},
+	select: (selectedKind) => set({ selectedKind }),
 	kind: "build",
 	snapshot: null,
 	starting: false,
@@ -45,18 +59,28 @@ export const useBuildStore = create<BuildState>((set, get) => ({
 						current.sequence > snapshot.sequence))
 			)
 				return state;
-			return { snapshot, kind, error: null };
+			return {
+				snapshot,
+				kind,
+				error: null,
+				results: { ...state.results, [kind]: { snapshot, error: null } },
+			};
 		});
 	},
 	async start(kind = "build") {
 		if (get().starting || isTaskRunning(get().snapshot)) return false;
-		set({
+		set((state) => ({
 			starting: true,
 			kind,
+			selectedKind: kind,
 			error: null,
 			snapshot: null,
-		});
-		useOutputStore.getState().show("build");
+			results: {
+				...state.results,
+				[kind]: { snapshot: null, error: null },
+			},
+		}));
+		useOutputStore.getState().show("run");
 		try {
 			commitActiveInput();
 			const graph = useGraphStore.getState();
@@ -113,7 +137,13 @@ export const useBuildStore = create<BuildState>((set, get) => ({
 			return true;
 		} catch (reason) {
 			console.error(`Failed to start ${kind}:`, reason);
-			set({ error: String(reason) });
+			set((state) => ({
+				error: String(reason),
+				results: {
+					...state.results,
+					[kind]: { ...state.results[kind], error: String(reason) },
+				},
+			}));
 			if (useGraphStore.getState().diagnostics.length)
 				useOutputStore.getState().show("errors");
 			return false;

@@ -1,21 +1,21 @@
 import { create } from "zustand";
 
-export type OutputTab = "build" | "serial-monitor" | "errors";
+export type OutputTool = "run" | "serial-monitor" | "errors";
 
 interface OutputState {
 	open: boolean;
-	activeTab: OutputTab;
-	show: (tab: OutputTab) => void;
-	toggle: (tab: OutputTab) => void;
+	activeTool: OutputTool;
+	show: (tool: OutputTool) => void;
+	toggle: (tool: OutputTool) => void;
 }
 
 export const useOutputStore = create<OutputState>((set) => ({
 	open: true,
-	activeTab: "build",
-	show: (activeTab) => set({ open: true, activeTab }),
-	toggle: (activeTab) =>
+	activeTool: "run",
+	show: (activeTool) => set({ open: true, activeTool }),
+	toggle: (activeTool) =>
 		set((state) => ({
-			open: state.activeTab === activeTab ? !state.open : true,
-			activeTab,
+			open: state.activeTool === activeTool ? !state.open : true,
+			activeTool,
 		})),
 }));

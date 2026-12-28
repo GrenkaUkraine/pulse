@@ -47,41 +47,47 @@ export default function SerialMonitorToolbar() {
 	const port = active ? monitorPort : selectedPort;
 	const baudRate = active ? monitorBaudRate : projectBaudRate;
 	return (
-		<div className="flex min-w-0 shrink-0 flex-wrap items-center gap-ui-3 border-b border-ui-border px-ui-3 py-ui-2">
-			<Text size="2" weight="medium">
-				Serial Monitor
-			</Text>
-			<Badge color={status === "connected" ? "green" : "gray"} variant="soft">
-				{status === "connected"
-					? "Connected"
-					: status === "connecting"
-						? "Connecting"
-						: "Disconnected"}
-			</Badge>
-			<Text size="1" color="gray" className="min-w-0 flex-1 truncate">
-				{port
-					? `${port}${active || portAvailable ? "" : " · Unavailable"}`
-					: "No port selected"}
-				{baudRate ? ` · ${baudRate} baud` : ""}
-			</Text>
-			<ToolbarButton
-				icon={active ? StopIcon : PlayIcon}
-				size="1"
-				aria-label={
-					active ? "Disconnect serial monitor" : "Connect serial monitor"
-				}
-				title={active ? "Disconnect" : "Connect"}
-				disabled={busy || (!active && (!ready || !portAvailable || uploading))}
-				onClick={() => void (active ? disconnect() : connect())}
-			/>
-			<ToolbarButton
-				icon={TrashIcon}
-				size="1"
-				aria-label="Clear serial output"
-				title="Clear output"
-				disabled={!hasOutput}
-				onClick={() => void clear()}
-			/>
-		</div>
+		<>
+			<div className="flex min-w-0 shrink-0 flex-wrap items-center gap-ui-3 px-ui-3 h-12">
+				<Text size="2" weight="bold">
+					Serial Monitor
+				</Text>
+				<Badge color={status === "connected" ? "green" : "gray"} variant="soft">
+					{status === "connected"
+						? "Connected"
+						: status === "connecting"
+							? "Connecting"
+							: "Disconnected"}
+				</Badge>
+				<Text size="1" color="gray" className="min-w-0 flex-1 truncate">
+					{port
+						? `${port}${active || portAvailable ? "" : " · Unavailable"}`
+						: "No port selected"}
+					{baudRate ? ` · ${baudRate} baud` : ""}
+				</Text>
+			</div>
+			<div className="flex shrink-0 items-center gap-ui-2 px-ui-3 pb-ui-1">
+				<ToolbarButton
+					icon={active ? StopIcon : PlayIcon}
+					size="1"
+					aria-label={
+						active ? "Disconnect serial monitor" : "Connect serial monitor"
+					}
+					title={active ? "Disconnect" : "Connect"}
+					disabled={
+						busy || (!active && (!ready || !portAvailable || uploading))
+					}
+					onClick={() => void (active ? disconnect() : connect())}
+				/>
+				<ToolbarButton
+					icon={TrashIcon}
+					size="1"
+					aria-label="Clear serial output"
+					title="Clear output"
+					disabled={!hasOutput}
+					onClick={() => void clear()}
+				/>
+			</div>
+		</>
 	);
 }

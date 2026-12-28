@@ -1,3 +1,4 @@
+import "@fontsource-variable/jetbrains-mono";
 import "@radix-ui/themes/styles.css";
 import { Theme } from "@radix-ui/themes";
 import React from "react";

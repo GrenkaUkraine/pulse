@@ -29,7 +29,7 @@ export default function App() {
 	const [nodesOpen, setNodesOpen] = useState(true);
 	const [inspectorOpen, setInspectorOpen] = useState(true);
 	const outputOpen = useOutputStore((state) => state.open);
-	const outputTab = useOutputStore((state) => state.activeTab);
+	const outputTool = useOutputStore((state) => state.activeTool);
 	const toggleOutput = useOutputStore((state) => state.toggle);
 
 	return (
@@ -41,13 +41,13 @@ export default function App() {
 			<div className="flex min-h-0 flex-1 items-stretch">
 				<LeftActivityBar
 					nodesOpen={nodesOpen}
-					outputOpen={outputOpen && outputTab === "build"}
-					serialMonitorOpen={outputOpen && outputTab === "serial-monitor"}
-					errorsOpen={outputOpen && outputTab === "errors"}
+					runOpen={outputOpen && outputTool === "run"}
+					serialMonitorOpen={outputOpen && outputTool === "serial-monitor"}
+					errorsOpen={outputOpen && outputTool === "errors"}
 					onToggleErrors={() => toggleOutput("errors")}
 					onToggleSerialMonitor={() => toggleOutput("serial-monitor")}
 					onToggleNodes={() => setNodesOpen((open) => !open)}
-					onToggleOutput={() => toggleOutput("build")}
+					onToggleRun={() => toggleOutput("run")}
 				/>
 				<div className="min-h-0 min-w-0 flex-1">
 					<WorkbenchLayout

@@ -1,38 +1,38 @@
 import {
 	CommandLineIcon,
 	ExclamationCircleIcon,
+	PlayIcon,
 	WalletIcon,
-	WrenchScrewdriverIcon,
 } from "@heroicons/react/24/outline";
 import {
 	CommandLineIcon as CommandLineIconFilled,
 	ExclamationCircleIcon as ExclamationCircleIconFilled,
+	PlayIcon as PlayIconFilled,
 	WalletIcon as WalletIconFilled,
-	WrenchScrewdriverIcon as WrenchScrewdriverIconFilled,
 } from "@heroicons/react/24/solid";
 import { ToolbarButton } from "../../shared/ui/ToolbarButton.tsx";
 import { ToolbarGroup } from "../../shared/ui/ToolbarGroup.tsx";
 
 interface LeftActivityBarProps {
 	nodesOpen: boolean;
-	outputOpen: boolean;
+	runOpen: boolean;
 	serialMonitorOpen: boolean;
 	errorsOpen: boolean;
 	onToggleErrors: () => void;
 	onToggleSerialMonitor: () => void;
 	onToggleNodes: () => void;
-	onToggleOutput: () => void;
+	onToggleRun: () => void;
 }
 
 export default function LeftActivityBar({
 	nodesOpen,
-	outputOpen,
+	runOpen,
 	serialMonitorOpen,
 	errorsOpen,
 	onToggleErrors,
 	onToggleSerialMonitor,
 	onToggleNodes,
-	onToggleOutput,
+	onToggleRun,
 }: LeftActivityBarProps) {
 	return (
 		<div className="flex flex-col justify-between">
@@ -47,11 +47,12 @@ export default function LeftActivityBar({
 			</ToolbarGroup>
 			<ToolbarGroup direction="vertical" className="py-0">
 				<ToolbarButton
-					icon={WrenchScrewdriverIcon}
-					activeIcon={WrenchScrewdriverIconFilled}
-					aria-label="Output"
-					active={outputOpen}
-					onClick={onToggleOutput}
+					icon={PlayIcon}
+					activeIcon={PlayIconFilled}
+					aria-label="Run"
+					title="Run"
+					active={runOpen}
+					onClick={onToggleRun}
 				/>
 				<ToolbarButton
 					icon={CommandLineIcon}

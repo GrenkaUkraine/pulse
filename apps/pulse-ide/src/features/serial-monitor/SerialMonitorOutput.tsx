@@ -18,7 +18,7 @@ export default function SerialMonitorOutput() {
 				follow.current =
 					element.scrollHeight - element.clientHeight - element.scrollTop < 24;
 			}}
-			className="min-h-0 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all p-ui-3 font-mono text-xs text-ui-muted"
+			className="min-h-0 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all p-ui-3 font-output text-xs text-ui-muted"
 		>
 			{text || "Serial output will appear here."}
 		</pre>

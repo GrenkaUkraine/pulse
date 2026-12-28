@@ -30,8 +30,8 @@ export default function ErrorsPanel() {
 	}
 	return (
 		<>
-			<div className="flex shrink-0 items-center gap-ui-3 border-b border-ui-border px-ui-3 py-ui-2">
-				<Text size="2" weight="medium">
+			<div className="flex shrink-0 items-center gap-ui-3 px-ui-3 h-12">
+				<Text size="2" weight="bold">
 					Errors
 				</Text>
 				<Badge color={diagnostics.length ? "red" : "gray"} variant="soft">

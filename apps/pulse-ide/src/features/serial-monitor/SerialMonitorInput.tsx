@@ -42,7 +42,7 @@ export default function SerialMonitorInput() {
 		Boolean(message || lineEnding !== "none");
 	return (
 		<form
-			className="flex shrink-0 flex-wrap items-center gap-ui-2 border-t border-ui-border p-ui-2"
+			className="flex shrink-0 flex-wrap items-center gap-ui-2 p-ui-2"
 			onSubmit={(event) => {
 				event.preventDefault();
 				if (canSend) void send();

@@ -34,7 +34,7 @@ export default function PreparationLog({ logs }: { logs: string[] }) {
 				id={id}
 				ref={output}
 				hidden={!open}
-				className="min-h-0 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all border-t border-ui-border bg-ui-background p-ui-3 font-mono text-xs text-ui-muted"
+				className="min-h-0 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all border-t border-ui-border bg-ui-background p-ui-3 font-output text-xs text-ui-muted"
 			>
 				{logs.length ? logs.join("\n") : "Waiting for output..."}
 			</pre>

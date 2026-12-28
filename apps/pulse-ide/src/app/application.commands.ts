@@ -30,14 +30,14 @@ function changeHistory(type: "undo" | "redo") {
 type ApplicationCommandId =
 	| ShortcutId
 	| "serial-monitor"
-	| "output"
+	| "run"
 	| "errors"
 	| "close-project"
 	| "exit";
 
 const commands: Partial<Record<ApplicationCommandId, () => unknown>> = {
 	"serial-monitor": () => useOutputStore.getState().show("serial-monitor"),
-	output: () => useOutputStore.getState().show("build"),
+	run: () => useOutputStore.getState().show("run"),
 	errors: () => useOutputStore.getState().show("errors"),
 	upload: () => useBuildStore.getState().start("upload"),
 	"build-project": () => useBuildStore.getState().start(),
