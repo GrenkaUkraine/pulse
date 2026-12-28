@@ -1,7 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { GraphDiagnostic } from "../diagnostics/diagnostics.types";
 import type { PinMode, ProjectSettings } from "../project/project.types";
-import type { NodeInstance, PinValue } from "./node.types";
+import type {
+	VariableDefinition,
+	VariableOperation,
+} from "../variables/variable.types";
+import type { NodeDefinition, NodeInstance, PinValue } from "./node.types";
 
 export interface GraphConnection {
 	id: string;
@@ -15,6 +19,8 @@ export interface GraphSnapshot {
 	id: string;
 	projectPath: string | null;
 	project: ProjectSettings;
+	variables: VariableDefinition[];
+	variableNodeDefinitions: NodeDefinition[];
 	nodes: NodeInstance[];
 	edges: GraphConnection[];
 	canUndo: boolean;
@@ -24,6 +30,21 @@ export interface GraphSnapshot {
 }
 
 export type GraphAction =
+	| { type: "createVariable"; variable: VariableDefinition }
+	| {
+			type: "updateVariable";
+			variableId: string;
+			name?: string;
+			dataType?: VariableDefinition["dataType"];
+			initialValue?: VariableDefinition["initialValue"];
+	  }
+	| { type: "deleteVariable"; variableId: string }
+	| {
+			type: "createVariableNode";
+			variableId: string;
+			operation: VariableOperation;
+			position: NodeInstance["position"];
+	  }
 	| { type: "setSerialBaudRate"; baudRate: number | null }
 	| { type: "setPinName"; pin: string; name: string }
 	| { type: "setProjectName"; name: string }

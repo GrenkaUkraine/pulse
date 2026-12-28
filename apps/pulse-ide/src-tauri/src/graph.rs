@@ -1,3 +1,4 @@
+use pulse_core::variable::{Variable, VariableOperation, VariableType};
 use pulse_core::{board::BoardDefinition, project::PinMode};
 use pulse_core::{graph::Graph, node::NodePosition, value::Value};
 use pulse_nodes::catalog;
@@ -133,6 +134,8 @@ impl Default for GraphState {
 pub(crate) struct NodeInstance {
     pub(crate) id: Uuid,
     pub(crate) type_id: String,
+    #[serde(default)]
+    pub(crate) variable_id: Option<Uuid>,
     pub(crate) label: Option<String>,
     pub(crate) enabled: bool,
     pub(crate) position: NodePosition,
@@ -155,6 +158,8 @@ pub(crate) struct GraphSnapshot {
     id: Uuid,
     project_path: Option<PathBuf>,
     project: ProjectSnapshot,
+    variable_node_definitions: Vec<crate::catalog::CatalogEntry>,
+    pub(crate) variables: Vec<Variable>,
     pub(crate) nodes: Vec<NodeInstance>,
     pub(crate) edges: Vec<GraphConnection>,
     can_undo: bool,
@@ -205,6 +210,7 @@ impl From<&Graph> for GraphSnapshot {
             .map(|node| NodeInstance {
                 id: node.id(),
                 type_id: node.node_type().to_owned(),
+                variable_id: node.variable_id(),
                 label: node.label().map(str::to_owned),
                 enabled: node.enabled(),
                 position: NodePosition {
@@ -256,6 +262,8 @@ impl From<&Graph> for GraphSnapshot {
                     })
                     .collect(),
             },
+            variable_node_definitions: crate::catalog::variable_definitions(graph),
+            variables: graph.variables().to_vec(),
             nodes,
             edges,
             can_undo: false,
@@ -279,6 +287,23 @@ pub(crate) struct NodeMove {
     rename_all_fields = "camelCase"
 )]
 pub(crate) enum GraphAction {
+    CreateVariable {
+        variable: Variable,
+    },
+    UpdateVariable {
+        variable_id: Uuid,
+        name: Option<String>,
+        data_type: Option<VariableType>,
+        initial_value: Option<Value>,
+    },
+    DeleteVariable {
+        variable_id: Uuid,
+    },
+    CreateVariableNode {
+        variable_id: Uuid,
+        operation: VariableOperation,
+        position: NodePosition,
+    },
     SetSerialBaudRate {
         baud_rate: Option<u32>,
     },
@@ -406,6 +431,54 @@ pub(crate) fn apply_graph_action(
 
 fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), String> {
     match action {
+        GraphAction::CreateVariable { variable } => graph
+            .add_variable(variable)
+            .map_err(|error| error.to_string())?,
+        GraphAction::UpdateVariable {
+            variable_id,
+            name,
+            data_type,
+            initial_value,
+        } => {
+            let old = graph
+                .variable(variable_id)
+                .ok_or_else(|| "Variable does not exist".to_owned())?;
+            let data_type = data_type.unwrap_or(old.data_type());
+            let value = initial_value.unwrap_or_else(|| {
+                if data_type == old.data_type() {
+                    old.initial_value().clone()
+                } else {
+                    data_type.default_value()
+                }
+            });
+            let variable = Variable::new(
+                variable_id,
+                name.unwrap_or_else(|| old.name().to_owned()),
+                data_type,
+                value,
+            )
+            .map_err(|error| error.to_string())?;
+            graph
+                .update_variable(variable)
+                .map_err(|error| error.to_string())?;
+        }
+        GraphAction::DeleteVariable { variable_id } => graph
+            .remove_variable(variable_id)
+            .map_err(|error| error.to_string())?,
+        GraphAction::CreateVariableNode {
+            variable_id,
+            operation,
+            position,
+        } => {
+            validate_position(&position)?;
+            let variable = graph
+                .variable(variable_id)
+                .ok_or_else(|| "Variable does not exist".to_owned())?;
+            let node = variable
+                .instantiate(operation, position)
+                .map_err(|error| error.to_string())?;
+            graph.add_node(node).map_err(|error| error.to_string())?;
+        }
         GraphAction::SetSerialBaudRate { baud_rate } => graph
             .set_serial_baud_rate(baud_rate)
             .map_err(|error| error.to_string())?,

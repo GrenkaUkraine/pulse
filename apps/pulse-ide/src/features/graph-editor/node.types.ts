@@ -55,6 +55,7 @@ export interface NodeDefinition {
 export interface NodeInstance {
 	id: string;
 	typeId: string;
+	variableId: string | null;
 	label: string | null;
 	enabled: boolean;
 	position: { x: number; y: number };

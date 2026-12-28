@@ -12,7 +12,7 @@ import LeftActivityBar from "./layouts/components/LeftActivityBar.tsx";
 import RightActivityBar from "./layouts/components/RightActivityBar.tsx";
 import StatusBar from "./layouts/components/StatusBar.tsx";
 import TitleBar from "./layouts/components/TitleBar.tsx";
-import WorkbenchLayout from "./layouts/WorkbenchLayout";
+import WorkbenchLayout, { type LeftPanel } from "./layouts/WorkbenchLayout";
 
 export default function App() {
 	useProjectEvents();
@@ -26,7 +26,11 @@ export default function App() {
 	useEffect(() => {
 		void loadCatalog();
 	}, [loadCatalog]);
-	const [nodesOpen, setNodesOpen] = useState(true);
+	const variables = useGraphStore((state) => state.variables);
+	const [leftPanel, setLeftPanel] = useState<LeftPanel | null>("nodes");
+	function toggleLeftPanel(panel: LeftPanel) {
+		setLeftPanel((current) => (current === panel ? null : panel));
+	}
 	const [inspectorOpen, setInspectorOpen] = useState(true);
 	const outputOpen = useOutputStore((state) => state.open);
 	const outputTool = useOutputStore((state) => state.activeTool);
@@ -40,18 +44,22 @@ export default function App() {
 			<TitleBar />
 			<div className="flex min-h-0 flex-1 items-stretch">
 				<LeftActivityBar
-					nodesOpen={nodesOpen}
+					nodesOpen={leftPanel === "nodes"}
+					variablesOpen={leftPanel === "variables"}
 					runOpen={outputOpen && outputTool === "run"}
 					serialMonitorOpen={outputOpen && outputTool === "serial-monitor"}
 					errorsOpen={outputOpen && outputTool === "errors"}
 					onToggleErrors={() => toggleOutput("errors")}
 					onToggleSerialMonitor={() => toggleOutput("serial-monitor")}
-					onToggleNodes={() => setNodesOpen((open) => !open)}
+					onToggleNodes={() => toggleLeftPanel("nodes")}
+					onToggleVariables={() => toggleLeftPanel("variables")}
 					onToggleRun={() => toggleOutput("run")}
 				/>
 				<div className="min-h-0 min-w-0 flex-1">
 					<WorkbenchLayout
-						nodesOpen={nodesOpen}
+						leftPanel={leftPanel}
+						variables={variables}
+						onSelectVariable={() => setInspectorOpen(true)}
 						inspectorOpen={inspectorOpen}
 						outputOpen={outputOpen}
 					/>

@@ -11,6 +11,8 @@ use uuid::Uuid;
 pub struct Node {
     id: Uuid,
     node_type: NonEmptyString,
+    #[serde(default)]
+    variable_id: Option<Uuid>,
     position: NodePosition,
     label: Option<NonEmptyString>,
     enabled: bool,
@@ -25,6 +27,7 @@ impl Node {
         Ok(Self {
             id: Uuid::new_v4(),
             node_type: NonEmptyString::new(node_type, "node type")?,
+            variable_id: None,
             position,
             label: None,
             enabled: true,
@@ -37,6 +40,15 @@ impl Node {
     pub fn with_id(mut self, id: Uuid) -> Self {
         self.id = id;
         self
+    }
+
+    pub fn with_variable(mut self, id: Uuid) -> Self {
+        self.variable_id = Some(id);
+        self
+    }
+
+    pub fn variable_id(&self) -> Option<Uuid> {
+        self.variable_id
     }
 
     pub fn label(&self) -> Option<&str> {
@@ -147,6 +159,8 @@ where
 struct NodeData {
     id: Uuid,
     node_type: NonEmptyString,
+    #[serde(default)]
+    variable_id: Option<Uuid>,
     position: NodePosition,
     label: Option<NonEmptyString>,
     enabled: bool,
@@ -162,6 +176,7 @@ impl TryFrom<NodeData> for Node {
         let mut node = Self {
             id: data.id,
             node_type: data.node_type,
+            variable_id: data.variable_id,
             position: data.position,
             label: data.label,
             enabled: data.enabled,

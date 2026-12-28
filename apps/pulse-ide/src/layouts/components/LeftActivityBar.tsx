@@ -2,12 +2,14 @@ import {
 	CommandLineIcon,
 	ExclamationCircleIcon,
 	PlayIcon,
+	VariableIcon,
 	WalletIcon,
 } from "@heroicons/react/24/outline";
 import {
 	CommandLineIcon as CommandLineIconFilled,
 	ExclamationCircleIcon as ExclamationCircleIconFilled,
 	PlayIcon as PlayIconFilled,
+	VariableIcon as VariableIconFilled,
 	WalletIcon as WalletIconFilled,
 } from "@heroicons/react/24/solid";
 import { ToolbarButton } from "../../shared/ui/ToolbarButton.tsx";
@@ -15,23 +17,27 @@ import { ToolbarGroup } from "../../shared/ui/ToolbarGroup.tsx";
 
 interface LeftActivityBarProps {
 	nodesOpen: boolean;
+	variablesOpen: boolean;
 	runOpen: boolean;
 	serialMonitorOpen: boolean;
 	errorsOpen: boolean;
 	onToggleErrors: () => void;
 	onToggleSerialMonitor: () => void;
 	onToggleNodes: () => void;
+	onToggleVariables: () => void;
 	onToggleRun: () => void;
 }
 
 export default function LeftActivityBar({
 	nodesOpen,
+	variablesOpen,
 	runOpen,
 	serialMonitorOpen,
 	errorsOpen,
 	onToggleErrors,
 	onToggleSerialMonitor,
 	onToggleNodes,
+	onToggleVariables,
 	onToggleRun,
 }: LeftActivityBarProps) {
 	return (
@@ -41,8 +47,17 @@ export default function LeftActivityBar({
 					icon={WalletIcon}
 					activeIcon={WalletIconFilled}
 					aria-label="Nodes"
+					title="Nodes"
 					active={nodesOpen}
 					onClick={onToggleNodes}
+				/>
+				<ToolbarButton
+					icon={VariableIcon}
+					activeIcon={VariableIconFilled}
+					aria-label="Variables"
+					title="Variables"
+					active={variablesOpen}
+					onClick={onToggleVariables}
 				/>
 			</ToolbarGroup>
 			<ToolbarGroup direction="vertical" className="py-0">

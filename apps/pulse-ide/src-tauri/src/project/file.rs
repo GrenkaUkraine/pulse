@@ -1,4 +1,5 @@
 use crate::graph::{GraphConnection, GraphSnapshot, NodeInstance};
+use pulse_core::variable::Variable;
 use pulse_core::{graph::Graph, project::ProjectPin};
 use pulse_nodes::catalog;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,8 @@ struct ProjectFile {
     #[serde(default)]
     serial_baud_rate: Option<u32>,
     pins: BTreeMap<String, ProjectPin>,
+    #[serde(default)]
+    variables: Vec<Variable>,
     graph: ProjectGraph,
 }
 
@@ -38,6 +41,7 @@ impl From<&Graph> for ProjectFile {
                 .pins()
                 .map(|(id, pin)| (id.to_owned(), pin.clone()))
                 .collect(),
+            variables: graph.variables().to_vec(),
             graph: ProjectGraph {
                 id: graph.id(),
                 nodes: snapshot.nodes,
@@ -61,6 +65,11 @@ impl ProjectFile {
         graph
             .set_serial_baud_rate(self.serial_baud_rate)
             .map_err(|error| error.to_string())?;
+        for variable in self.variables {
+            graph
+                .add_variable(variable)
+                .map_err(|error| error.to_string())?;
+        }
         let board = graph.project().board().expect("valid project board");
         for (id, pin) in self.pins {
             if pin.name.as_ref().is_some_and(|name| name.trim().is_empty()) {
@@ -95,6 +104,9 @@ impl ProjectFile {
                 .instantiate(instance.position)
                 .map_err(|error| error.to_string())?
                 .with_id(instance.id);
+            if let Some(variable_id) = instance.variable_id {
+                node = node.with_variable(variable_id);
+            }
             node.set_label(instance.label)
                 .map_err(|error| error.to_string())?;
             node.set_enabled(instance.enabled);

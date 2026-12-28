@@ -88,7 +88,13 @@ pub(crate) fn get_node_catalog(state: State<'_, GraphState>) -> Result<Vec<Catal
                 .as_ref()
                 .is_none_or(|requirements| requirements.matches(board))
         })
-        .map(|definition| CatalogEntry {
+        .map(CatalogEntry::from)
+        .collect())
+}
+
+impl From<pulse_nodes::definition::NodeDefinition> for CatalogEntry {
+    fn from(definition: pulse_nodes::definition::NodeDefinition) -> Self {
+        Self {
             id: definition.id,
             title: definition.display_name,
             description: definition.description,
@@ -100,6 +106,26 @@ pub(crate) fn get_node_catalog(state: State<'_, GraphState>) -> Result<Vec<Catal
                 title: definition.category.title,
             },
             pins: definition.ports.into_iter().map(CatalogPin::from).collect(),
+        }
+    }
+}
+
+pub(crate) fn variable_definitions(graph: &pulse_core::graph::Graph) -> Vec<CatalogEntry> {
+    use pulse_core::variable::VariableOperation;
+    let mut ids: Vec<_> = graph
+        .variables()
+        .iter()
+        .flat_map(|variable| {
+            [
+                VariableOperation::Get.type_id(variable.data_type()),
+                VariableOperation::Set.type_id(variable.data_type()),
+            ]
         })
-        .collect())
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids.into_iter()
+        .filter_map(|id| catalog::find(&id))
+        .map(CatalogEntry::from)
+        .collect()
 }

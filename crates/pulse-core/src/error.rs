@@ -4,6 +4,8 @@ use uuid::Uuid;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
+    InvalidVariable(String),
+    VariableNotFound(Uuid),
     DuplicateId(String),
     Empty(String),
     InvalidPortDataType,
@@ -27,6 +29,8 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::InvalidVariable(message) => formatter.write_str(message),
+            Self::VariableNotFound(id) => write!(formatter, "variable `{id}` does not exist"),
             Self::DuplicateId(id) => write!(formatter, "an item with ID `{id}` already exists"),
             Self::Empty(field) => write!(formatter, "{field} cannot be empty or whitespace-only"),
             Self::InvalidPortDataType => formatter

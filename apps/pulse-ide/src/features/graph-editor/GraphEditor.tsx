@@ -95,6 +95,7 @@ export default function GraphEditor() {
 					isValidConnection={canConnect}
 					onNodesChange={onNodesChange}
 					onEdgesChange={onEdgesChange}
+					onPaneClick={() => useGraphStore.getState().selectVariable(null)}
 					deleteKeyCode={null}
 					onEdgeDoubleClick={(event, edge) => {
 						event.preventDefault();

@@ -36,7 +36,9 @@ pub fn definitions() -> impl Iterator<Item = NodeDefinition> {
 }
 
 pub fn find(id: &str) -> Option<NodeDefinition> {
-    definitions().find(|definition| definition.id == id)
+    definitions()
+        .find(|definition| definition.id == id)
+        .or_else(|| crate::variables::definition(id))
 }
 
 pub fn create(id: &str, position: NodePosition) -> Result<Node, CatalogError> {

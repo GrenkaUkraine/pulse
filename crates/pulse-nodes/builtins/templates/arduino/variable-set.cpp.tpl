@@ -1,0 +1,1 @@
+{{variable.value}} = {{input.value}};

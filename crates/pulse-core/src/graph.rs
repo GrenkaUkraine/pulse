@@ -1,6 +1,7 @@
 use crate::connection::Connection;
 use crate::non_empty_string::NonEmptyString;
 use crate::project::{PinMode, ProjectSettings};
+use crate::variable::{Variable, parse_type};
 use crate::{
     error::Error,
     node::{Node, NodePosition},
@@ -14,6 +15,7 @@ pub struct Graph {
     id: Uuid,
     name: NonEmptyString,
     project: ProjectSettings,
+    variables: Vec<Variable>,
     nodes: HashMap<Uuid, Node>,
     connections: HashMap<Uuid, Connection>,
     connection_order: Vec<Uuid>,
@@ -25,6 +27,7 @@ impl Graph {
             id: Uuid::new_v4(),
             name: NonEmptyString::new(name, "graph name")?,
             project: ProjectSettings::default(),
+            variables: Vec::new(),
             nodes: HashMap::new(),
             connections: HashMap::new(),
             connection_order: Vec::new(),
@@ -46,7 +49,125 @@ impl Graph {
         self.id
     }
 
+    pub fn variables(&self) -> &[Variable] {
+        &self.variables
+    }
+    pub fn variable(&self, id: Uuid) -> Option<&Variable> {
+        self.variables.iter().find(|variable| variable.id() == id)
+    }
+    pub fn add_variable(&mut self, variable: Variable) -> Result<(), Error> {
+        if self.variable(variable.id()).is_some() {
+            return Err(Error::DuplicateId(variable.id().to_string()));
+        }
+        if self
+            .variables
+            .iter()
+            .any(|item| item.name() == variable.name())
+        {
+            return Err(Error::InvalidVariable(
+                "A variable with this name already exists".to_owned(),
+            ));
+        }
+        self.variables.push(variable);
+        Ok(())
+    }
+    pub fn update_variable(&mut self, variable: Variable) -> Result<(), Error> {
+        let index = self
+            .variables
+            .iter()
+            .position(|item| item.id() == variable.id())
+            .ok_or(Error::VariableNotFound(variable.id()))?;
+        if self
+            .variables
+            .iter()
+            .any(|item| item.id() != variable.id() && item.name() == variable.name())
+        {
+            return Err(Error::InvalidVariable(
+                "A variable with this name already exists".to_owned(),
+            ));
+        }
+        let changed_type = self.variables[index].data_type() != variable.data_type();
+        if changed_type {
+            let ids: Vec<_> = self
+                .nodes
+                .values()
+                .filter(|node| node.variable_id() == Some(variable.id()))
+                .map(Node::id)
+                .collect();
+            for id in ids {
+                let old = &self.nodes[&id];
+                let (operation, _) = parse_type(old.node_type())
+                    .ok_or_else(|| Error::InvalidVariable("Invalid variable node".to_owned()))?;
+                let mut node = variable
+                    .instantiate(operation, old.position().clone())?
+                    .with_id(id);
+                node.set_label(old.label().map(str::to_owned))?;
+                node.set_enabled(old.enabled());
+                node.lock_ports();
+                self.nodes.insert(id, node);
+            }
+            let invalid: Vec<_> = self
+                .connections
+                .values()
+                .filter(|connection| {
+                    self.nodes[&connection.from_node()]
+                        .get_port(connection.from_port())
+                        .zip(self.nodes[&connection.to_node()].get_port(connection.to_port()))
+                        .is_none_or(|(source, target)| {
+                            source.kind() != target.kind()
+                                || source.data_type() != target.data_type()
+                        })
+                })
+                .map(Connection::id)
+                .collect();
+            for id in invalid {
+                self.disconnect(id);
+            }
+        }
+        self.variables[index] = variable;
+        Ok(())
+    }
+    pub fn remove_variable(&mut self, id: Uuid) -> Result<(), Error> {
+        if self.variable(id).is_none() {
+            return Err(Error::VariableNotFound(id));
+        }
+        let ids: Vec<_> = self
+            .nodes
+            .values()
+            .filter(|node| node.variable_id() == Some(id))
+            .map(Node::id)
+            .collect();
+        for id in ids {
+            self.remove_node(id);
+        }
+        self.variables.retain(|variable| variable.id() != id);
+        Ok(())
+    }
+    fn validate_variable_node(&self, node: &Node) -> Result<(), Error> {
+        match (parse_type(node.node_type()), node.variable_id()) {
+            (Some((operation, data_type)), Some(id)) => {
+                let variable = self.variable(id).ok_or(Error::VariableNotFound(id))?;
+                let expected = crate::variable::ports(data_type, operation);
+                if variable.data_type() != data_type
+                    || node.port_count() != expected.len()
+                    || expected
+                        .iter()
+                        .any(|port| node.get_port(port.id()) != Some(port))
+                {
+                    return Err(Error::InvalidVariable(
+                        "Variable node does not match its variable".to_owned(),
+                    ));
+                }
+                Ok(())
+            }
+            (None, None) if !node.node_type().starts_with("variable.") => Ok(()),
+            _ => Err(Error::InvalidVariable(
+                "Invalid variable reference".to_owned(),
+            )),
+        }
+    }
     pub fn add_node(&mut self, node: Node) -> Result<(), Error> {
+        self.validate_variable_node(&node)?;
         if self.nodes.contains_key(&node.id()) {
             return Err(Error::DuplicateId(node.id().to_string()));
         }
@@ -363,6 +484,8 @@ impl<'de> Deserialize<'de> for Graph {
             id: Uuid,
             name: NonEmptyString,
             project: ProjectSettings,
+            #[serde(default)]
+            variables: Vec<Variable>,
             nodes: HashMap<Uuid, Node>,
             connections: HashMap<Uuid, Connection>,
             connection_order: Vec<Uuid>,
@@ -372,6 +495,7 @@ impl<'de> Deserialize<'de> for Graph {
             id,
             name,
             project,
+            variables,
             mut nodes,
             connections,
             connection_order,
@@ -391,11 +515,20 @@ impl<'de> Deserialize<'de> for Graph {
             id,
             name,
             project,
+            variables: Vec::new(),
             nodes,
             connections: HashMap::with_capacity(connections.len()),
             connection_order: Vec::new(),
         };
 
+        for variable in variables {
+            graph.add_variable(variable).map_err(D::Error::custom)?;
+        }
+        for node in graph.nodes.values() {
+            graph
+                .validate_variable_node(node)
+                .map_err(D::Error::custom)?;
+        }
         for (connection_id, connection) in connections {
             if connection_id != connection.id() {
                 return Err(D::Error::custom("connection key must match its ID"));

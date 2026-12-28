@@ -7,7 +7,6 @@ import EmptyMessage from "../shared/EmptyMessage";
 import PinSettingsSection from "./PinSettingsSection";
 import ProjectGeneralSection from "./ProjectGeneralSection";
 import SerialSettingsSection from "./SerialSettingsSection";
-import VariablesSection from "./VariablesSection";
 
 export default function ProjectInspector() {
 	const project = useGraphStore((state) => state.project);
@@ -35,7 +34,6 @@ export default function ProjectInspector() {
 					<ProjectGeneralSection project={project} search={search} />
 					<PinSettingsSection pins={project.pins} search={search} />
 					<SerialSettingsSection search={search} />
-					<VariablesSection search={search} />
 				</ScrollArea>
 			)}
 			{!project && <EmptyMessage>Loading project...</EmptyMessage>}

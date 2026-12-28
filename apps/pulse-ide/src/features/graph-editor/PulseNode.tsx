@@ -19,6 +19,7 @@ export interface PulseNodeData
 	extends Record<string, unknown>,
 		Pick<NodeDefinition, "title" | "pins" | "kind" | "icon"> {
 	typeId: string;
+	variableId: string | null;
 	enabled: boolean;
 	hasError: boolean;
 	values?: Record<string, PinValue>;

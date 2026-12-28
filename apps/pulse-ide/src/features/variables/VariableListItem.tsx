@@ -1,0 +1,83 @@
+import { VariableIcon } from "@heroicons/react/24/outline";
+import { ContextMenu } from "@radix-ui/themes";
+import { cn } from "../../shared/lib/cn";
+import type { VariableDefinition, VariableOperation } from "./variable.types";
+
+const variableTypes = {
+	boolean: { title: "Boolean", color: "text-pin-boolean" },
+	int: { title: "Integer", color: "text-pin-int" },
+	float: { title: "Float", color: "text-pin-float" },
+	string: { title: "String", color: "text-pin-string" },
+};
+
+interface VariableListItemProps {
+	variable: VariableDefinition;
+	selected: boolean;
+	onSelect: () => void;
+	onDelete: () => void;
+	onAddNode: (operation: VariableOperation) => void;
+}
+
+export default function VariableListItem({
+	variable,
+	selected,
+	onSelect,
+	onDelete,
+	onAddNode,
+}: VariableListItemProps) {
+	const type = variableTypes[variable.dataType];
+	const value =
+		variable.dataType === "string"
+			? JSON.stringify(variable.initialValue)
+			: String(variable.initialValue);
+	return (
+		<li>
+			<ContextMenu.Root>
+				<ContextMenu.Trigger>
+					<button
+						type="button"
+						aria-pressed={selected}
+						onClick={onSelect}
+						onContextMenu={onSelect}
+						onDoubleClick={() => onAddNode("get")}
+						className={cn(
+							"flex w-full min-w-0 items-start gap-ui-2 rounded-ui-2 p-ui-2 text-left outline-none hover:bg-ui-gray-4 focus-visible:ring-2 focus-visible:ring-ui-accent",
+							selected && "bg-ui-accent-3",
+						)}
+					>
+						<VariableIcon
+							aria-hidden="true"
+							className={cn("mt-0.5 size-4 shrink-0", type.color)}
+						/>
+						<div className="flex min-w-0 flex-1 flex-col gap-ui-1">
+							<div className="flex min-w-0 flex-wrap items-baseline gap-x-ui-2 gap-y-ui-1">
+								<span className="min-w-0 break-all text-xs text-ui-foreground">
+									{variable.name}
+								</span>
+								<span className={cn("text-[10px]", type.color)}>
+									{type.title}
+								</span>
+							</div>
+							<span className="break-words text-xs text-ui-muted">
+								Initial value:{" "}
+								<span className="text-ui-foreground">{value}</span>
+							</span>
+						</div>
+					</button>
+				</ContextMenu.Trigger>
+				<ContextMenu.Content>
+					<ContextMenu.Item onSelect={() => onAddNode("get")}>
+						Add Getter
+					</ContextMenu.Item>
+					<ContextMenu.Item onSelect={() => onAddNode("set")}>
+						Add Setter
+					</ContextMenu.Item>
+					<ContextMenu.Separator />
+					<ContextMenu.Item color="red" onSelect={onDelete}>
+						Delete
+					</ContextMenu.Item>
+				</ContextMenu.Content>
+			</ContextMenu.Root>
+		</li>
+	);
+}

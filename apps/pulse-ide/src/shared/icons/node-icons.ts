@@ -10,10 +10,12 @@ import {
 	EqualsIcon,
 	HashtagIcon,
 	NoSymbolIcon,
+	VariableIcon,
 } from "@heroicons/react/24/outline";
 import type { NodeKind } from "../../features/graph-editor/node.types";
 
 const nodeIcons = new Map<string, typeof CubeIcon>([
+	["variable", VariableIcon],
 	["bolt", BoltIcon],
 	["arrow-path", ArrowPathIcon],
 	["arrows-right-left", ArrowsRightLeftIcon],

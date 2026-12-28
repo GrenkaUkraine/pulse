@@ -19,6 +19,27 @@ pub fn generate(graph: &Graph) -> Result<String, Error> {
     let mut context = Context::new(graph, board, &validated.nodes)?;
     context.prepare()?;
     let mut source = String::from("#include <Arduino.h>\n#include <stdint.h>\n\n");
+    for variable in graph.variables() {
+        let (cpp_type, initial) = match variable.initial_value() {
+            pulse_core::value::Value::Bool(value) => ("bool", value.to_string()),
+            pulse_core::value::Value::Int(i64::MIN) => {
+                ("int64_t", "(-9223372036854775807LL - 1LL)".to_owned())
+            }
+            pulse_core::value::Value::Int(value) => ("int64_t", format!("{value}LL")),
+            pulse_core::value::Value::Float(value) => ("double", format!("{value:.17e}")),
+            pulse_core::value::Value::String(value) => {
+                ("String", crate::context::string_literal(value))
+            }
+            pulse_core::value::Value::Pin(_) => unreachable!("variables do not support board pins"),
+        };
+        source.push_str(&format!(
+            "static {cpp_type} pulse_variable_{} = {initial};\n",
+            variable.id().simple()
+        ));
+    }
+    if !graph.variables().is_empty() {
+        source.push('\n');
+    }
     for declaration in &context.declarations {
         source.push_str(declaration);
         source.push('\n');

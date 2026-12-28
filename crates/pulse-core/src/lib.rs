@@ -7,3 +7,4 @@ mod non_empty_string;
 pub mod port;
 pub mod project;
 pub mod value;
+pub mod variable;

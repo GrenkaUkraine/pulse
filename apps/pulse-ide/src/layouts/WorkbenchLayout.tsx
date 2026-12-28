@@ -4,16 +4,24 @@ import GraphEditor from "../features/graph-editor/GraphEditor";
 import Inspector from "../features/graph-editor/Inspector/Inspector";
 import NodePalette from "../features/node-catalog/NodePalette";
 import OutputPanel from "../features/output/OutputPanel";
+import VariablesPanel from "../features/variables/VariablesPanel";
+import type { VariableDefinition } from "../features/variables/variable.types";
 import { cn } from "../shared/lib/cn";
 
+export type LeftPanel = "nodes" | "variables";
+
 interface WorkbenchLayoutProps {
-	nodesOpen: boolean;
+	leftPanel: LeftPanel | null;
+	variables: VariableDefinition[];
+	onSelectVariable: () => void;
 	inspectorOpen: boolean;
 	outputOpen: boolean;
 }
 
 export default function WorkbenchLayout({
-	nodesOpen,
+	leftPanel,
+	variables,
+	onSelectVariable,
 	inspectorOpen,
 	outputOpen,
 }: WorkbenchLayoutProps) {
@@ -22,17 +30,30 @@ export default function WorkbenchLayout({
 			<Group orientation="vertical" className="h-full min-h-0">
 				<Panel id="editor-area" minSize="240px">
 					<Group orientation="horizontal" className="h-full min-h-0">
-						{nodesOpen && (
+						{leftPanel && (
 							<>
 								<Panel
-									id="nodes"
+									id="library"
 									defaultSize="220px"
 									minSize="160px"
 									maxSize="40%"
 								>
-									<NodePalette />
+									{leftPanel === "nodes" ? (
+										<NodePalette />
+									) : (
+										<VariablesPanel
+											variables={variables}
+											onSelect={onSelectVariable}
+										/>
+									)}
 								</Panel>
-								<PanelSeparator label="Resize node palette" />
+								<PanelSeparator
+									label={
+										leftPanel === "nodes"
+											? "Resize node palette"
+											: "Resize variables panel"
+									}
+								/>
 							</>
 						)}
 						<Panel id="workspace" minSize="240px">

@@ -16,6 +16,7 @@ import {
 } from "../project/project.api";
 import type { ProjectSettings } from "../project/project.types";
 import { pinModeLabels } from "../project/project.types";
+import type { VariableDefinition } from "../variables/variable.types";
 import { previewConnection } from "./connection-preview";
 import {
 	applyGraphAction,
@@ -23,10 +24,14 @@ import {
 	type GraphSnapshot,
 	getGraph,
 } from "./graph.api";
-import type { NodeInstance } from "./node.types";
+import type { NodeDefinition, NodeInstance } from "./node.types";
 import type { PulseNodeType } from "./PulseNode";
 
 interface GraphState {
+	variables: VariableDefinition[];
+	nodeDefinitions: NodeDefinition[];
+	selectedVariableId: string | null;
+	selectVariable: (id: string | null) => void;
 	graphId: string | null;
 	projectPath: string | null;
 	project: ProjectSettings | null;
@@ -89,7 +94,10 @@ export async function flushGraphChanges(): Promise<boolean> {
 }
 
 function applySnapshot(snapshot: GraphSnapshot) {
-	const definitions = useCatalogStore.getState().definitions;
+	const definitions = [
+		...useCatalogStore.getState().definitions,
+		...snapshot.variableNodeDefinitions,
+	];
 	const previous = useGraphStore.getState();
 	const errorNodeIds = new Set(
 		snapshot.diagnostics.flatMap((diagnostic) => diagnostic.nodeIds),
@@ -100,6 +108,9 @@ function applySnapshot(snapshot: GraphSnapshot) {
 		const definition = definitions.find((item) => item.id === instance.typeId);
 		if (!definition) throw new Error(`Unknown node type: ${instance.typeId}`);
 		const old = existingNodes.get(instance.id);
+		const variable = snapshot.variables.find(
+			(item) => item.id === instance.variableId,
+		);
 		return {
 			...old,
 			id: instance.id,
@@ -109,8 +120,13 @@ function applySnapshot(snapshot: GraphSnapshot) {
 				(old?.dragging ? old.position : instance.position),
 			data: {
 				typeId: instance.typeId,
+				variableId: instance.variableId,
 				hasError: errorNodeIds.has(instance.id),
-				title: instance.label ?? definition.title,
+				title:
+					instance.label ??
+					(variable
+						? `${instance.typeId.includes(".get.") ? "Get" : "Set"} ${variable.name}`
+						: definition.title),
 				enabled: instance.enabled,
 				icon: definition.icon,
 				kind: definition.kind,
@@ -139,6 +155,15 @@ function applySnapshot(snapshot: GraphSnapshot) {
 	}
 	latestSnapshot = snapshot;
 	useGraphStore.setState({
+		variables: snapshot.variables,
+		nodeDefinitions: definitions,
+		selectedVariableId:
+			previous.graphId === snapshot.id &&
+			snapshot.variables.some(
+				(variable) => variable.id === previous.selectedVariableId,
+			)
+				? previous.selectedVariableId
+				: null,
 		graphId: snapshot.id,
 		projectPath: snapshot.projectPath,
 		project: snapshot.project,
@@ -153,6 +178,19 @@ function applySnapshot(snapshot: GraphSnapshot) {
 }
 
 export const useGraphStore = create<GraphState>((set, get) => ({
+	variables: [],
+	nodeDefinitions: [],
+	selectedVariableId: null,
+	selectVariable: (selectedVariableId) =>
+		set((state) => ({
+			selectedVariableId,
+			...(selectedVariableId
+				? {
+						nodes: state.nodes.map((node) => ({ ...node, selected: false })),
+						edges: state.edges.map((edge) => ({ ...edge, selected: false })),
+					}
+				: {}),
+		})),
 	graphId: null,
 	projectPath: null,
 	openingProject: false,
@@ -366,7 +404,12 @@ export const useGraphStore = create<GraphState>((set, get) => ({
 				change.type === "dimensions" ||
 				change.type === "select",
 		);
-		set({ nodes: applyNodeChanges(localChanges, get().nodes) });
+		set({
+			nodes: applyNodeChanges(localChanges, get().nodes),
+			...(changes.some((change) => change.type === "select" && change.selected)
+				? { selectedVariableId: null }
+				: {}),
+		});
 		const ids = new Set(
 			changes.flatMap((change) =>
 				change.type === "position" && change.dragging !== true

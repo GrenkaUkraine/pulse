@@ -175,6 +175,7 @@ impl<'a> Context<'a> {
 
     pub fn prepare_diagnostics(&mut self) -> Vec<Error> {
         let mut errors = Vec::new();
+        let mut needs_clamp = false;
         for id in &self.order {
             let definition = &self.definitions[id];
             for port in &definition.ports {
@@ -194,6 +195,7 @@ impl<'a> Context<'a> {
                                 });
                             }
                         }
+                        Ok(Expression { value: None, .. }) => needs_clamp = true,
                         Ok(_) => errors.push(Error::UnresolvedRange {
                             node_id: *id,
                             port_id: port.id.clone(),
@@ -244,11 +246,14 @@ impl<'a> Context<'a> {
                 );
             }
         }
+        if needs_clamp {
+            self.declarations.push("static int64_t pulse_clamp_int(int64_t value, int64_t lower, int64_t upper) { return value < lower ? lower : value > upper ? upper : value; }".to_owned());
+        }
         errors
     }
 
     pub fn input(&self, node_id: Uuid, port_id: &str) -> Result<Expression, Error> {
-        if let Some(source) = self.inputs.get(&(node_id, port_id.to_owned())) {
+        let mut expression = if let Some(source) = self.inputs.get(&(node_id, port_id.to_owned())) {
             self.expressions
                 .get(source)
                 .cloned()
@@ -258,7 +263,29 @@ impl<'a> Context<'a> {
                 })
         } else {
             self.local_value(node_id, port_id)
+        }?;
+        if expression.value.is_none()
+            && let Some(range) = self.definitions[&node_id]
+                .ports
+                .iter()
+                .find(|port| port.id == port_id)
+                .and_then(|port| port.range.as_ref())
+        {
+            let literal = |value| {
+                if value == i64::MIN {
+                    "(-9223372036854775807LL - 1LL)".to_owned()
+                } else {
+                    format!("{value}LL")
+                }
+            };
+            expression.code = format!(
+                "pulse_clamp_int({}, {}, {})",
+                expression.code,
+                literal(range.min),
+                literal(range.max)
+            );
         }
+        Ok(expression)
     }
 
     pub fn next(&self, node_id: Uuid, port_id: &str) -> Option<Uuid> {
@@ -280,6 +307,17 @@ impl<'a> Context<'a> {
                     "{}UL",
                     self.graph.project().resolved_serial_baud_rate()
                 )),
+                "variable" if port_id == "value" => {
+                    let id = self
+                        .graph
+                        .get_node(node_id)
+                        .and_then(|node| node.variable_id())
+                        .ok_or_else(|| Error::InvalidCodegen {
+                            node_id,
+                            message: "Variable reference is missing".to_owned(),
+                        })?;
+                    Ok(format!("pulse_variable_{}", id.simple()))
+                }
                 "input" => Ok(self.input(node_id, port_id)?.code),
                 "value" => Ok(self.local_value(node_id, port_id)?.code),
                 "output" => self
@@ -322,17 +360,7 @@ impl<'a> Context<'a> {
                     pin: id.clone(),
                 })?,
             Value::String(value) => string_literal(value),
-            Value::Float(_) => {
-                return Err(Error::UnsupportedDataType {
-                    node_id,
-                    port_id: port_id.to_owned(),
-                    data_type: node
-                        .get_port(port_id)
-                        .and_then(|port| port.data_type())
-                        .unwrap()
-                        .clone(),
-                });
-            }
+            Value::Float(value) => format!("{value:.17e}"),
         };
         Ok(Expression {
             code,
@@ -341,7 +369,7 @@ impl<'a> Context<'a> {
     }
 }
 
-fn string_literal(value: &str) -> String {
+pub(crate) fn string_literal(value: &str) -> String {
     let mut literal = String::from("\"");
     for byte in value.bytes() {
         match byte {
