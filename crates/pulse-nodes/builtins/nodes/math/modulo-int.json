@@ -1,0 +1,36 @@
+{
+  "id": "math.modulo_int",
+  "title": "Modulo (Integer)",
+  "description": "Return the remainder of A divided by B, with the sign of A. A zero divisor returns 0.",
+  "category": "math",
+  "kind": "logic",
+  "icon": "percent-badge",
+  "order": 4,
+  "pins": [
+    {
+      "id": "a",
+      "title": "A",
+      "direction": "input",
+      "dataType": "int",
+      "defaultValue": 0
+    },
+    {
+      "id": "b",
+      "title": "B",
+      "direction": "input",
+      "dataType": "int",
+      "defaultValue": 1
+    },
+    {
+      "id": "result",
+      "title": "Result",
+      "direction": "output",
+      "dataType": "int"
+    }
+  ],
+  "codegen": {
+    "behavior": "expression",
+    "output": "result",
+    "template": "templates/arduino/modulo-int.cpp.tpl"
+  }
+}

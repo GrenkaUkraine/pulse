@@ -1,0 +1,29 @@
+{
+  "id": "math.negate_int",
+  "title": "Negate (Integer)",
+  "description": "Reverse the sign of an integer. INT64_MIN wraps to itself.",
+  "category": "math",
+  "kind": "logic",
+  "icon": "minus",
+  "order": 5,
+  "pins": [
+    {
+      "id": "value",
+      "title": "Value",
+      "direction": "input",
+      "dataType": "int",
+      "defaultValue": 0
+    },
+    {
+      "id": "result",
+      "title": "Result",
+      "direction": "output",
+      "dataType": "int"
+    }
+  ],
+  "codegen": {
+    "behavior": "expression",
+    "output": "result",
+    "template": "templates/arduino/negate-int.cpp.tpl"
+  }
+}

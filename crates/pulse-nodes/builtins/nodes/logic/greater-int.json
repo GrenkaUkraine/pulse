@@ -1,0 +1,36 @@
+{
+  "id": "logic.greater_int",
+  "title": "Greater (Integer)",
+  "description": "Check whether A is greater than B.",
+  "category": "logic",
+  "kind": "logic",
+  "icon": "greater-than",
+  "order": 2,
+  "pins": [
+    {
+      "id": "a",
+      "direction": "input",
+      "dataType": "int",
+      "title": "A",
+      "defaultValue": 0
+    },
+    {
+      "id": "b",
+      "direction": "input",
+      "dataType": "int",
+      "title": "B",
+      "defaultValue": 0
+    },
+    {
+      "id": "result",
+      "direction": "output",
+      "dataType": "boolean",
+      "title": "Result"
+    }
+  ],
+  "codegen": {
+    "behavior": "expression",
+    "output": "result",
+    "template": "templates/arduino/greater-int.cpp.tpl"
+  }
+}

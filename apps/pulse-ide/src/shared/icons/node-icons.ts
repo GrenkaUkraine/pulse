@@ -1,16 +1,28 @@
 import {
+	AdjustmentsHorizontalIcon,
 	ArrowDownTrayIcon,
 	ArrowPathIcon,
 	ArrowsRightLeftIcon,
+	ArrowsUpDownIcon,
+	ArrowTrendingUpIcon,
 	ArrowUpTrayIcon,
 	BoltIcon,
 	CheckCircleIcon,
+	ChevronDownIcon,
+	ChevronLeftIcon,
+	ChevronRightIcon,
+	ChevronUpIcon,
 	ClockIcon,
 	CubeIcon,
+	DivideIcon,
 	EqualsIcon,
 	HashtagIcon,
+	MinusIcon,
 	NoSymbolIcon,
+	PercentBadgeIcon,
+	PlusIcon,
 	VariableIcon,
+	XMarkIcon,
 } from "@heroicons/react/24/outline";
 import type { NodeKind } from "../../features/graph-editor/node.types";
 
@@ -26,6 +38,18 @@ const nodeIcons = new Map<string, typeof CubeIcon>([
 	["hashtag", HashtagIcon],
 	["no-symbol", NoSymbolIcon],
 	["equals", EqualsIcon],
+	["greater-than", ChevronRightIcon],
+	["less-than", ChevronLeftIcon],
+	["plus", PlusIcon],
+	["minus", MinusIcon],
+	["x-mark", XMarkIcon],
+	["divide", DivideIcon],
+	["percent-badge", PercentBadgeIcon],
+	["chevron-down", ChevronDownIcon],
+	["chevron-up", ChevronUpIcon],
+	["adjustments-horizontal", AdjustmentsHorizontalIcon],
+	["arrows-up-down", ArrowsUpDownIcon],
+	["arrow-trending-up", ArrowTrendingUpIcon],
 ]);
 
 export function getNodeIcon(key: string | undefined): typeof CubeIcon {

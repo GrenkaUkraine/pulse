@@ -1,0 +1,36 @@
+{
+  "id": "math.subtract_int",
+  "title": "Subtract (Integer)",
+  "description": "Subtract B from A. Overflow wraps around the signed 64-bit range.",
+  "category": "math",
+  "kind": "logic",
+  "icon": "minus",
+  "order": 1,
+  "pins": [
+    {
+      "id": "a",
+      "direction": "input",
+      "dataType": "int",
+      "title": "A",
+      "defaultValue": 0
+    },
+    {
+      "id": "b",
+      "direction": "input",
+      "dataType": "int",
+      "title": "B",
+      "defaultValue": 0
+    },
+    {
+      "id": "result",
+      "direction": "output",
+      "dataType": "int",
+      "title": "Result"
+    }
+  ],
+  "codegen": {
+    "behavior": "expression",
+    "output": "result",
+    "template": "templates/arduino/subtract-int.cpp.tpl"
+  }
+}

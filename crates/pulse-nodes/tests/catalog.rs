@@ -28,7 +28,24 @@ fn lists_and_finds_builtin_nodes() {
             "value.int",
             "value.string",
             "logic.not",
-            "logic.equal_int"
+            "logic.equal_int",
+            "logic.greater_int",
+            "logic.less_int",
+            "logic.greater_equal_int",
+            "logic.less_equal_int",
+            "logic.not_equal_int",
+            "math.add_int",
+            "math.subtract_int",
+            "math.multiply_int",
+            "math.divide_int",
+            "math.modulo_int",
+            "math.negate_int",
+            "math.abs_int",
+            "math.min_int",
+            "math.max_int",
+            "math.clamp_int",
+            "math.sign_int",
+            "math.power_int"
         ]
     );
     for id in ids {

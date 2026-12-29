@@ -1,0 +1,36 @@
+{
+  "id": "logic.less_int",
+  "title": "Less (Integer)",
+  "description": "Check whether A is less than B.",
+  "category": "logic",
+  "kind": "logic",
+  "icon": "less-than",
+  "order": 3,
+  "pins": [
+    {
+      "id": "a",
+      "direction": "input",
+      "dataType": "int",
+      "title": "A",
+      "defaultValue": 0
+    },
+    {
+      "id": "b",
+      "direction": "input",
+      "dataType": "int",
+      "title": "B",
+      "defaultValue": 0
+    },
+    {
+      "id": "result",
+      "direction": "output",
+      "dataType": "boolean",
+      "title": "Result"
+    }
+  ],
+  "codegen": {
+    "behavior": "expression",
+    "output": "result",
+    "template": "templates/arduino/less-int.cpp.tpl"
+  }
+}

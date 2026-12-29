@@ -1,0 +1,29 @@
+{
+  "id": "math.abs_int",
+  "title": "Absolute (Integer)",
+  "description": "Return the absolute value of an integer. INT64_MIN wraps to itself.",
+  "category": "math",
+  "kind": "logic",
+  "icon": "arrows-right-left",
+  "order": 6,
+  "pins": [
+    {
+      "id": "value",
+      "title": "Value",
+      "direction": "input",
+      "dataType": "int",
+      "defaultValue": 0
+    },
+    {
+      "id": "result",
+      "title": "Result",
+      "direction": "output",
+      "dataType": "int"
+    }
+  ],
+  "codegen": {
+    "behavior": "expression",
+    "output": "result",
+    "template": "templates/arduino/abs-int.cpp.tpl"
+  }
+}

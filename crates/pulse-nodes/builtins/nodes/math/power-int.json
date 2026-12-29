@@ -1,0 +1,36 @@
+{
+  "id": "math.power_int",
+  "title": "Power (Integer)",
+  "description": "Raise Base to an integer Exponent. Negative exponents return 0; zero to the power of zero returns 1. Overflow wraps around the signed 64-bit range.",
+  "category": "math",
+  "kind": "logic",
+  "icon": "arrow-trending-up",
+  "order": 11,
+  "pins": [
+    {
+      "id": "base",
+      "title": "Base",
+      "direction": "input",
+      "dataType": "int",
+      "defaultValue": 0
+    },
+    {
+      "id": "exponent",
+      "title": "Exponent",
+      "direction": "input",
+      "dataType": "int",
+      "defaultValue": 2
+    },
+    {
+      "id": "result",
+      "title": "Result",
+      "direction": "output",
+      "dataType": "int"
+    }
+  ],
+  "codegen": {
+    "behavior": "expression",
+    "output": "result",
+    "template": "templates/arduino/power-int.cpp.tpl"
+  }
+}

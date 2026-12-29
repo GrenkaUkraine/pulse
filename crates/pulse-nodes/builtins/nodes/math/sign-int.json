@@ -1,0 +1,29 @@
+{
+  "id": "math.sign_int",
+  "title": "Sign (Integer)",
+  "description": "Return -1 for negative values, 0 for zero, or 1 for positive values.",
+  "category": "math",
+  "kind": "logic",
+  "icon": "arrows-up-down",
+  "order": 10,
+  "pins": [
+    {
+      "id": "value",
+      "title": "Value",
+      "direction": "input",
+      "dataType": "int",
+      "defaultValue": 0
+    },
+    {
+      "id": "result",
+      "title": "Result",
+      "direction": "output",
+      "dataType": "int"
+    }
+  ],
+  "codegen": {
+    "behavior": "expression",
+    "output": "result",
+    "template": "templates/arduino/sign-int.cpp.tpl"
+  }
+}
