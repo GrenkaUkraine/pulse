@@ -97,6 +97,7 @@ pub fn generate_project_with_registry(
         source.push('\n');
     }
     source.push_str("void setup() {\n");
+    local_declarations(&mut source, &context.setup_declarations);
     for pin in &board.pins {
         let mode = match graph.project().pin_mode(&pin.id).unwrap_or(PinMode::Unused) {
             PinMode::Unused => continue,
@@ -113,6 +114,7 @@ pub fn generate_project_with_registry(
     }
     source.push_str(&chain(&context, validated.setup)?);
     source.push_str("}\n\nvoid loop() {\n");
+    local_declarations(&mut source, &context.loop_declarations);
     source.push_str(&chain(&context, validated.loop_entry)?);
     source.push_str("}\n");
     Ok(GeneratedProject {
@@ -120,6 +122,15 @@ pub fn generate_project_with_registry(
         files: modules.files,
         libraries: modules.libraries.into_iter().collect(),
     })
+}
+
+fn local_declarations(source: &mut String, declarations: &[String]) {
+    for declaration in declarations {
+        line(source, 1, declaration);
+    }
+    if !declarations.is_empty() {
+        source.push('\n');
+    }
 }
 
 fn chain(context: &Context<'_>, root: Option<Uuid>) -> Result<String, Error> {

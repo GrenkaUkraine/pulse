@@ -23,6 +23,8 @@ pub(crate) struct Context<'a> {
     pub definitions: BTreeMap<Uuid, NodeDefinition>,
     pub lowered: BTreeMap<Uuid, LoweredNode>,
     pub declarations: Vec<String>,
+    pub setup_declarations: Vec<String>,
+    pub loop_declarations: Vec<String>,
     pub variable_names: HashMap<Uuid, String>,
     pub used_modules: BTreeSet<String>,
     pub setup: Vec<String>,
@@ -141,13 +143,18 @@ impl<'a> Context<'a> {
         }
         crate::liveness::prune(&mut lowered, &inputs, &order);
         order.retain(|id| lowered.contains_key(id));
+        let storage = crate::storage::Storage::new(graph, &lowered, &inputs);
         let mut expressions = HashMap::new();
         let mut declarations = Vec::new();
+        let mut setup_declarations = Vec::new();
+        let mut loop_declarations = Vec::new();
+        let mut value_index = 0;
         for (id, model) in &lowered {
             if let LoweredNode::Statement { body, .. } = model {
                 for statement in body {
                     if let Statement::Capture { output, expression } = statement {
-                        let name = format!("pulse_value_{}", declarations.len());
+                        let name = format!("pulse_value_{value_index}");
+                        value_index += 1;
                         let data_type = expression.data_type();
                         if matches!(data_type, Type::Void | Type::Int64Array) {
                             return Err(Error::InvalidCodegen {
@@ -155,7 +162,17 @@ impl<'a> Context<'a> {
                                 message: "Captured outputs must have scalar types".to_owned(),
                             });
                         }
-                        declarations.push(format!("static {} {name};", data_type.cpp()));
+                        if storage.persistent.contains(&(*id, output.clone())) {
+                            declarations.push(format!("static {} {name};", data_type.cpp()));
+                        } else {
+                            let declaration = format!("{} {name};", data_type.cpp());
+                            if storage.setup.contains(id) {
+                                setup_declarations.push(declaration.clone());
+                            }
+                            if storage.loop_body.contains(id) {
+                                loop_declarations.push(declaration);
+                            }
+                        }
                         expressions.insert(
                             (*id, output.clone()),
                             Expression {
@@ -173,6 +190,8 @@ impl<'a> Context<'a> {
             definitions,
             lowered,
             declarations,
+            setup_declarations,
+            loop_declarations,
             variable_names: crate::symbols::variable_names(graph.variables()),
             used_modules: BTreeSet::new(),
             setup: Vec::new(),
