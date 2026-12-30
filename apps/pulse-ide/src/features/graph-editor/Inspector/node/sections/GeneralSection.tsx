@@ -26,7 +26,7 @@ export default function GeneralSection({
 						key={node.id}
 						value={node.data.title}
 						onCommit={(label) =>
-							void mutate({ type: "setLabel", nodeId: node.id, label })
+							mutate({ type: "setLabel", nodeId: node.id, label })
 						}
 					/>
 				</PropertyRow>

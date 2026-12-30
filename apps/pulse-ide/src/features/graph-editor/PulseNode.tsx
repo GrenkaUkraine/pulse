@@ -123,7 +123,7 @@ export default function PulseNode({
 											value={data.values?.[pin.id]}
 											pinOptions={data.pinOptions ?? []}
 											onChange={(value) =>
-												void mutate({
+												mutate({
 													type: "setValue",
 													nodeId: id,
 													portId: pin.id,

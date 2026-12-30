@@ -2,14 +2,12 @@ import { useGraphStore } from "../graph-editor/graph.store";
 import { openNewProjectWindow } from "../project-creation/project-creation.api";
 import { closeMainWindow, selectProjectFile } from "./project.api";
 import { withProjectGuard } from "./project.guard";
-import { commitActiveInput } from "./project.inputs";
-
-export { commitActiveInput } from "./project.inputs";
+import { blurActiveInput, commitActiveInput } from "./project.inputs";
 
 let selectingProject = false;
 
-export function saveCurrentProject(): Promise<boolean> {
-	commitActiveInput();
+export async function saveCurrentProject(): Promise<boolean> {
+	if (!(await commitActiveInput())) return false;
 	return useGraphStore.getState().saveProject();
 }
 
@@ -17,7 +15,7 @@ export async function openProjectFromFile(): Promise<boolean> {
 	if (selectingProject) return false;
 	selectingProject = true;
 	try {
-		commitActiveInput();
+		blurActiveInput();
 		const path = await selectProjectFile(
 			useGraphStore.getState().projectPath ?? undefined,
 		);

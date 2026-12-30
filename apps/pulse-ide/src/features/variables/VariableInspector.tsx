@@ -108,24 +108,11 @@ export default function VariableInspector({
 									}}
 									value={variable.initialValue}
 									pinOptions={[]}
-									onChange={(initialValue) => {
-										if (
-											variable.dataType === "boolean" &&
-											typeof initialValue === "boolean"
-										)
-											void update({ initialValue });
-										if (
-											(variable.dataType === "int" ||
-												variable.dataType === "float") &&
-											typeof initialValue === "number"
-										)
-											void update({ initialValue });
-										if (
-											variable.dataType === "string" &&
-											typeof initialValue === "string"
-										)
-											void update({ initialValue });
-									}}
+									onChange={(initialValue) =>
+										typeof initialValue === "object"
+											? Promise.resolve(false)
+											: update({ initialValue })
+									}
 								/>
 							</div>
 						</PropertyRow>

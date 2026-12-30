@@ -9,7 +9,7 @@ import {
 	waitForGraphActions,
 } from "../graph-editor/graph.store";
 import { useOutputStore } from "../output/output.store";
-import { commitActiveInput } from "../project/project.actions";
+import { commitActiveInput } from "../project/project.inputs";
 import {
 	cancelProjectBuild,
 	startProjectBuild,
@@ -82,7 +82,8 @@ export const useBuildStore = create<BuildState>((set, get) => ({
 		}));
 		useOutputStore.getState().show("run");
 		try {
-			commitActiveInput();
+			if (!(await commitActiveInput()))
+				throw new Error("Cannot apply the edited field");
 			const graph = useGraphStore.getState();
 			if (
 				graph.status !== "ready" ||

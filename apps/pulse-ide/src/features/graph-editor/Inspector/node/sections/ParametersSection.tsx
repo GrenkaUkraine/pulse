@@ -42,7 +42,7 @@ export default function ParametersSection({
 									value={node.data.values?.[pin.id]}
 									pinOptions={node.data.pinOptions ?? []}
 									onChange={(value) =>
-										void mutate({
+										mutate({
 											type: "setValue",
 											nodeId: node.id,
 											portId: pin.id,

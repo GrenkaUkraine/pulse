@@ -8,7 +8,7 @@ interface NodePinControlProps {
 	pin: NodePinDefinition;
 	value: PinValue | undefined;
 	pinOptions: PinOption[];
-	onChange: (value: PinValue) => void;
+	onChange: (value: PinValue) => Promise<boolean>;
 }
 
 export default function NodePinControl({

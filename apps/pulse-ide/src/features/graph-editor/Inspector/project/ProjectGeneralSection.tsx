@@ -26,7 +26,9 @@ export default function ProjectGeneralSection({
 					<LabelInput
 						value={project.name}
 						onCommit={(name) => {
-							if (name.trim()) void mutate({ type: "setProjectName", name });
+							return name.trim()
+								? mutate({ type: "setProjectName", name })
+								: Promise.resolve(false);
 						}}
 					/>
 				</PropertyRow>

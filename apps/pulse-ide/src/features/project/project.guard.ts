@@ -1,6 +1,6 @@
 import { message } from "@tauri-apps/plugin-dialog";
 import { flushGraphChanges, useGraphStore } from "../graph-editor/graph.store";
-import { commitActiveInput } from "./project.inputs";
+import { blurActiveInput } from "./project.inputs";
 
 let active = false;
 
@@ -10,7 +10,7 @@ export async function withProjectGuard(
 	if (active || useGraphStore.getState().saving) return false;
 	active = true;
 	try {
-		commitActiveInput();
+		blurActiveInput();
 		const committed = flushGraphChanges();
 		useGraphStore.setState({ transitioning: true });
 		if (!(await committed)) return false;
