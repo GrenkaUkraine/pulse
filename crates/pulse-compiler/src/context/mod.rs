@@ -1,0 +1,60 @@
+mod build;
+mod prepare;
+mod render;
+
+use crate::error::Error;
+use pulse_codegen::{model::LoweredNode, operation::Helper};
+use pulse_core::{board::BoardDefinition, graph::Graph, value::Value};
+use pulse_nodes::definition::NodeDefinition;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use uuid::Uuid;
+
+pub(crate) use pulse_codegen::expression::string_literal;
+#[derive(Clone)]
+pub(crate) struct Expression {
+    pub code: String,
+    pub value: Option<Value>,
+}
+
+pub(crate) struct Context<'a> {
+    pub graph: &'a Graph,
+    pub board: &'a BoardDefinition,
+    pub definitions: BTreeMap<Uuid, NodeDefinition>,
+    pub lowered: BTreeMap<Uuid, LoweredNode>,
+    pub declarations: Vec<String>,
+    pub setup_declarations: Vec<String>,
+    pub loop_declarations: Vec<String>,
+    pub variable_names: HashMap<Uuid, String>,
+    pub used_modules: BTreeSet<String>,
+    pub setup: Vec<String>,
+    statements: HashMap<Uuid, String>,
+    conditions: HashMap<Uuid, String>,
+    inputs: HashMap<(Uuid, String), (Uuid, String)>,
+    execution: HashMap<(Uuid, String), Uuid>,
+    expressions: HashMap<(Uuid, String), Expression>,
+    helpers: BTreeSet<Helper>,
+    order: Vec<Uuid>,
+}
+impl Context<'_> {
+    pub fn condition(&self, id: Uuid) -> Result<&str, Error> {
+        self.conditions
+            .get(&id)
+            .map(String::as_str)
+            .ok_or_else(|| Error::InvalidCodegen {
+                node_id: id,
+                message: "Branch condition has no generated expression".to_owned(),
+            })
+    }
+    pub fn statement(&self, id: Uuid) -> Result<&str, Error> {
+        self.statements
+            .get(&id)
+            .map(String::as_str)
+            .ok_or_else(|| Error::InvalidCodegen {
+                node_id: id,
+                message: "Node has no generated statements".to_owned(),
+            })
+    }
+    pub fn next(&self, id: Uuid, port: &str) -> Option<Uuid> {
+        self.execution.get(&(id, port.to_owned())).copied()
+    }
+}
