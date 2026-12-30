@@ -1,21 +1,16 @@
-use crate::{error::Error, template};
-use pulse_core::{
-    board::BoardDefinition,
-    graph::Graph,
-    port::{DataType, PortKind},
-    value::Value,
+use crate::error::Error;
+use pulse_codegen::{
+    expression::{Constant, ProjectValue, Reference, Rendered},
+    model::{LoweredNode, Statement},
+    module::Type,
+    operation::Helper,
 };
-use pulse_nodes::{
-    catalog,
-    codegen::{Codegen, OutputStorage},
-    definition::NodeDefinition,
-};
-use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
-    fmt::Write,
-};
+use pulse_core::{board::BoardDefinition, graph::Graph, port::PortKind, value::Value};
+use pulse_nodes::{catalog, definition::NodeDefinition};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use uuid::Uuid;
 
+pub(crate) use pulse_codegen::expression::string_literal;
 #[derive(Clone)]
 pub(crate) struct Expression {
     pub code: String,
@@ -23,20 +18,22 @@ pub(crate) struct Expression {
 }
 
 pub(crate) struct Context<'a> {
-    registry: &'a pulse_codegen::registry::Registry,
     pub graph: &'a Graph,
     pub board: &'a BoardDefinition,
     pub definitions: BTreeMap<Uuid, NodeDefinition>,
+    pub lowered: BTreeMap<Uuid, LoweredNode>,
     pub declarations: Vec<String>,
     pub variable_names: HashMap<Uuid, String>,
     pub used_modules: BTreeSet<String>,
-    statements: HashMap<Uuid, (String, String)>,
+    pub setup: Vec<String>,
+    statements: HashMap<Uuid, String>,
+    conditions: HashMap<Uuid, String>,
     inputs: HashMap<(Uuid, String), (Uuid, String)>,
     execution: HashMap<(Uuid, String), Uuid>,
     expressions: HashMap<(Uuid, String), Expression>,
+    helpers: BTreeSet<Helper>,
     order: Vec<Uuid>,
 }
-
 impl<'a> Context<'a> {
     pub fn new(
         graph: &'a Graph,
@@ -44,22 +41,34 @@ impl<'a> Context<'a> {
         nodes: &[Uuid],
         registry: &'a pulse_codegen::registry::Registry,
     ) -> Result<Self, Error> {
-        let definitions: BTreeMap<_, _> = nodes
-            .iter()
-            .map(|id| {
-                let node = graph.get_node(*id).unwrap();
-                Ok((
-                    *id,
-                    catalog::find(node.node_type())
-                        .unwrap()
-                        .resolve(node.pin_groups())
-                        .map_err(|message| Error::InvalidCodegen {
-                            node_id: *id,
-                            message,
-                        })?,
-                ))
-            })
-            .collect::<Result<BTreeMap<_, _>, Error>>()?;
+        let mut definitions = BTreeMap::new();
+        let mut lowered = BTreeMap::new();
+        for id in nodes {
+            let node = graph.get_node(*id).unwrap();
+            let definition = catalog::find(node.node_type())
+                .unwrap()
+                .resolve(node.pin_groups())
+                .map_err(|message| Error::InvalidCodegen {
+                    node_id: *id,
+                    message,
+                })?;
+            let groups = if node.pin_groups().is_empty() {
+                definition.initial_groups()
+            } else {
+                node.pin_groups().clone()
+            };
+            let model = registry
+                .lower(
+                    &definition.codegen,
+                    &pulse_nodes::pin_groups::identities(&groups),
+                )
+                .map_err(|message| Error::InvalidCodegen {
+                    node_id: *id,
+                    message,
+                })?;
+            definitions.insert(*id, definition);
+            lowered.insert(*id, model);
+        }
         let mut inputs = HashMap::new();
         let mut execution = HashMap::new();
         let mut dependencies: HashMap<_, usize> = nodes.iter().map(|id| (*id, 0)).collect();
@@ -132,80 +141,68 @@ impl<'a> Context<'a> {
         }
         let mut expressions = HashMap::new();
         let mut declarations = Vec::new();
-        for (id, definition) in &definitions {
-            if let Codegen::Statement { outputs, .. } = &definition.codegen {
-                for (port_id, output) in outputs {
-                    let port = definition
-                        .ports
-                        .iter()
-                        .find(|port| port.id == *port_id)
-                        .unwrap();
-                    let data_type = port.data_type.as_ref().unwrap();
-                    let cpp_type = match data_type {
-                        DataType::Bool => "bool",
-                        DataType::Int => "int64_t",
-                        _ => {
-                            return Err(Error::UnsupportedDataType {
+        for (id, model) in &lowered {
+            if let LoweredNode::Statement { body, .. } = model {
+                for statement in body {
+                    if let Statement::Capture { output, expression } = statement {
+                        let name = format!("pulse_value_{}", declarations.len());
+                        let data_type = expression.data_type();
+                        if matches!(data_type, Type::Void | Type::Int64Array) {
+                            return Err(Error::InvalidCodegen {
                                 node_id: *id,
-                                port_id: port_id.clone(),
-                                data_type: data_type.clone(),
+                                message: "Captured outputs must have scalar types".to_owned(),
                             });
                         }
-                    };
-                    match output.storage {
-                        OutputStorage::Temporary => {
-                            let name = format!("pulse_value_{}", declarations.len());
-                            declarations.push(format!("static {cpp_type} {name};"));
-                            expressions.insert(
-                                (*id, port_id.clone()),
-                                Expression {
-                                    code: name,
-                                    value: None,
-                                },
-                            );
-                        }
+                        declarations.push(format!("static {} {name};", data_type.cpp()));
+                        expressions.insert(
+                            (*id, output.clone()),
+                            Expression {
+                                code: name,
+                                value: None,
+                            },
+                        );
                     }
                 }
             }
         }
         Ok(Self {
-            registry,
             graph,
             board,
             definitions,
+            lowered,
             declarations,
             variable_names: crate::symbols::variable_names(graph.variables()),
             used_modules: BTreeSet::new(),
+            setup: Vec::new(),
             statements: HashMap::new(),
+            conditions: HashMap::new(),
             inputs,
             execution,
             expressions,
+            helpers: BTreeSet::new(),
             order,
         })
     }
-
     pub fn prepare(&mut self) -> Result<(), Error> {
         match self.prepare_diagnostics().into_iter().next() {
             Some(error) => Err(error),
             None => Ok(()),
         }
     }
-
     pub fn prepare_diagnostics(&mut self) -> Vec<Error> {
         let mut errors = Vec::new();
         let mut needs_clamp = false;
-        for id in &self.order {
-            let definition = &self.definitions[id];
-            for port in &definition.ports {
+        for id in self.order.clone() {
+            for port in &self.definitions[&id].ports {
                 if let Some(range) = &port.range {
-                    match self.input(*id, &port.id) {
+                    match self.input(id, &port.id) {
                         Ok(Expression {
                             value: Some(Value::Int(value)),
                             ..
                         }) => {
                             if value < range.min || value > range.max {
                                 errors.push(Error::ValueOutOfRange {
-                                    node_id: *id,
+                                    node_id: id,
                                     port_id: port.id.clone(),
                                     value,
                                     min: range.min,
@@ -215,118 +212,171 @@ impl<'a> Context<'a> {
                         }
                         Ok(Expression { value: None, .. }) => needs_clamp = true,
                         Ok(_) => errors.push(Error::UnresolvedRange {
-                            node_id: *id,
+                            node_id: id,
                             port_id: port.id.clone(),
                         }),
                         Err(error) => errors.push(error),
                     }
                 }
             }
-            if let Codegen::Registered(spec) = &definition.codegen {
-                let node = self.graph.get_node(*id).unwrap();
-                let groups = if node.pin_groups().is_empty() {
-                    definition.initial_groups()
-                } else {
-                    node.pin_groups().clone()
-                };
-                let lowered = self
-                    .registry
-                    .lower(spec, &pulse_nodes::pin_groups::identities(&groups));
-                match lowered.and_then(|lowered| {
-                    let result = lowered.expression().render(&mut |port| {
-                        let value = self.input(*id, port).map_err(|error| error.to_string())?;
-                        Ok(pulse_codegen::expression::Rendered {
-                            code: value.code,
-                            constant: match value.value {
-                                Some(Value::Int(value)) => Some(value),
-                                _ => None,
-                            },
-                            needs_add_helper: false,
-                        })
-                    })?;
-                    Ok((lowered, result))
-                }) {
-                    Ok((lowered, result)) => {
-                        self.used_modules.extend(lowered.expression().modules());
-                        if result.needs_add_helper
-                            && !self
-                                .declarations
-                                .iter()
-                                .any(|line| line == pulse_codegen::expression::ADD_HELPER)
-                        {
-                            self.declarations
-                                .push(pulse_codegen::expression::ADD_HELPER.to_owned());
-                        }
-                        match lowered {
-                            pulse_codegen::registry::LoweredNode::Expression { output, .. } => {
-                                self.expressions.insert(
-                                    (*id, output),
-                                    Expression {
-                                        code: result.code,
-                                        value: result.constant.map(Value::Int),
-                                    },
-                                );
-                            }
-                            pulse_codegen::registry::LoweredNode::Statement { next, .. } => {
-                                self.statements
-                                    .insert(*id, (format!("{};", result.code), next));
-                            }
-                        }
-                    }
-                    Err(message) => errors.push(Error::InvalidCodegen {
-                        node_id: *id,
-                        message,
-                    }),
-                }
-            }
-            if let Codegen::Expression { output, template } = &definition.codegen {
-                let code = match self.render(*id, template) {
-                    Ok(code) => code,
-                    Err(error) => {
-                        errors.push(error);
-                        continue;
-                    }
-                };
-                let source = catalog::template(template).unwrap().trim();
-                let value = if let Some(parameter) = source
-                    .strip_prefix("{{")
-                    .and_then(|source| source.strip_suffix("}}"))
-                {
-                    match parameter.trim().split_once('.') {
-                        Some(("value", port)) => match self.local_value(*id, port) {
-                            Ok(expression) => expression.value,
-                            Err(error) => {
-                                errors.push(error);
-                                continue;
-                            }
-                        },
-                        Some(("input", port)) => match self.input(*id, port) {
-                            Ok(expression) => expression.value,
-                            Err(error) => {
-                                errors.push(error);
-                                continue;
-                            }
-                        },
-                        _ => None,
-                    }
-                } else {
-                    None
-                };
-                self.expressions.insert(
-                    (*id, output.clone()),
-                    Expression {
-                        code: format!("({})", code.trim()),
-                        value,
-                    },
-                );
+            if let Err(error) = self.prepare_node(id) {
+                errors.push(error);
             }
         }
+        self.declarations
+            .extend(self.helpers.iter().map(|helper| helper.source()));
         if needs_clamp {
             self.declarations.push("static int64_t pulse_clamp_int(int64_t value, int64_t lower, int64_t upper) { return value < lower ? lower : value > upper ? upper : value; }".to_owned());
         }
         errors
     }
-
+    fn prepare_node(&mut self, id: Uuid) -> Result<(), Error> {
+        let model = self.lowered[&id].clone();
+        for expression in model.expressions() {
+            self.used_modules.extend(expression.modules());
+        }
+        match model {
+            LoweredNode::Entry { .. } => {}
+            LoweredNode::Expression { output, expression } => {
+                let rendered = self.render_expression(id, &expression)?;
+                self.helpers.extend(rendered.helpers);
+                self.expressions.insert(
+                    (id, output),
+                    Expression {
+                        code: rendered.code,
+                        value: rendered.constant.map(core_value),
+                    },
+                );
+            }
+            LoweredNode::Branch { condition, .. } => {
+                let rendered = self.render_expression(id, &condition)?;
+                self.helpers.extend(rendered.helpers);
+                self.conditions.insert(id, rendered.code);
+            }
+            LoweredNode::Statement { body, setup, .. } => {
+                for step in setup {
+                    let (code, helpers) = self.render_statement(id, &step)?;
+                    self.helpers.extend(helpers);
+                    if !self.setup.contains(&code) {
+                        self.setup.push(code);
+                    }
+                }
+                let mut lines = Vec::new();
+                for step in body {
+                    let (code, helpers) = self.render_statement(id, &step)?;
+                    self.helpers.extend(helpers);
+                    lines.push(code);
+                }
+                self.statements.insert(id, lines.join("\n"));
+            }
+        }
+        Ok(())
+    }
+    fn render_statement(
+        &self,
+        id: Uuid,
+        step: &Statement,
+    ) -> Result<(String, BTreeSet<Helper>), Error> {
+        let result = self.render_expression(id, step.expression())?;
+        let code = match step {
+            Statement::Evaluate(_) => format!("{};", result.code),
+            Statement::Capture { output, .. } => {
+                format!("{} = {};", self.captured(id, output)?.code, result.code)
+            }
+            Statement::SetVariable { data_type, .. } => {
+                format!("{} = {};", self.variable(id, *data_type)?, result.code)
+            }
+        };
+        Ok((code, result.helpers))
+    }
+    fn render_expression(
+        &self,
+        id: Uuid,
+        expression: &pulse_codegen::expression::Expression,
+    ) -> Result<Rendered, Error> {
+        expression
+            .render(&mut |reference, data_type| {
+                let result = match reference {
+                    Reference::Input(port) => self.input(id, port),
+                    Reference::Local(port) => self.local_value(id, port),
+                    Reference::Output(port) => self.captured(id, port),
+                    Reference::Variable => {
+                        return self
+                            .variable(id, data_type)
+                            .map(|code| Rendered {
+                                code,
+                                constant: None,
+                                helpers: BTreeSet::new(),
+                            })
+                            .map_err(|error| error.to_string());
+                    }
+                    Reference::Project(ProjectValue::SerialBaudRate) => {
+                        return Ok(Rendered::literal(Constant::Integer(i64::from(
+                            self.graph.project().resolved_serial_baud_rate(),
+                        ))));
+                    }
+                }
+                .map_err(|error| error.to_string())?;
+                Ok(Rendered {
+                    code: result.code,
+                    constant: result.value.and_then(constant),
+                    helpers: BTreeSet::new(),
+                })
+            })
+            .map_err(|message| Error::InvalidCodegen {
+                node_id: id,
+                message,
+            })
+    }
+    fn captured(&self, id: Uuid, port: &str) -> Result<Expression, Error> {
+        self.expressions
+            .get(&(id, port.to_owned()))
+            .cloned()
+            .ok_or_else(|| Error::InvalidCodegen {
+                node_id: id,
+                message: format!("Output {port} has no allocated storage"),
+            })
+    }
+    fn variable(&self, id: Uuid, data_type: Type) -> Result<String, Error> {
+        let variable = self
+            .graph
+            .get_node(id)
+            .and_then(|node| node.variable_id())
+            .and_then(|id| self.graph.variable(id))
+            .ok_or_else(|| Error::InvalidCodegen {
+                node_id: id,
+                message: "Variable reference is missing".to_owned(),
+            })?;
+        if pulse_nodes::codegen::port_type(data_type).ok() != Some(variable.data_type().data_type())
+        {
+            return Err(Error::InvalidCodegen {
+                node_id: id,
+                message: "Variable reference type mismatch".to_owned(),
+            });
+        }
+        Ok(self.variable_names[&variable.id()].clone())
+    }
+    pub fn condition(&self, id: Uuid) -> Result<&str, Error> {
+        self.conditions
+            .get(&id)
+            .map(String::as_str)
+            .ok_or_else(|| Error::InvalidCodegen {
+                node_id: id,
+                message: "Branch condition has no generated expression".to_owned(),
+            })
+    }
+    pub fn statement(&self, id: Uuid) -> Result<&str, Error> {
+        self.statements
+            .get(&id)
+            .map(String::as_str)
+            .ok_or_else(|| Error::InvalidCodegen {
+                node_id: id,
+                message: "Node has no generated statements".to_owned(),
+            })
+    }
+    pub fn next(&self, id: Uuid, port: &str) -> Option<Uuid> {
+        self.execution.get(&(id, port.to_owned())).copied()
+    }
     pub fn input(&self, node_id: Uuid, port_id: &str) -> Result<Expression, Error> {
         let mut expression = if let Some(source) = self.inputs.get(&(node_id, port_id.to_owned())) {
             self.expressions
@@ -363,70 +413,6 @@ impl<'a> Context<'a> {
         Ok(expression)
     }
 
-    pub fn registered_statement(&self, node_id: Uuid) -> Result<(&str, &str), Error> {
-        self.statements
-            .get(&node_id)
-            .map(|(code, next)| (code.as_str(), next.as_str()))
-            .ok_or_else(|| Error::InvalidCodegen {
-                node_id,
-                message: "Expression cannot be used in execution flow".to_owned(),
-            })
-    }
-    pub fn next(&self, node_id: Uuid, port_id: &str) -> Option<Uuid> {
-        self.execution.get(&(node_id, port_id.to_owned())).copied()
-    }
-
-    pub fn render(&self, node_id: Uuid, path: &str) -> Result<String, Error> {
-        let source = catalog::template(path).ok_or_else(|| Error::InvalidTemplate {
-            node_id,
-            path: path.to_owned(),
-            message: "template not found".to_owned(),
-        })?;
-        template::render(
-            node_id,
-            path,
-            source,
-            |namespace, port_id| match namespace {
-                "project" if port_id == "serial_baud_rate" => Ok(format!(
-                    "{}UL",
-                    self.graph.project().resolved_serial_baud_rate()
-                )),
-                "variable" if port_id == "value" => {
-                    let id = self
-                        .graph
-                        .get_node(node_id)
-                        .and_then(|node| node.variable_id())
-                        .ok_or_else(|| Error::InvalidCodegen {
-                            node_id,
-                            message: "Variable reference is missing".to_owned(),
-                        })?;
-                    self.variable_names
-                        .get(&id)
-                        .cloned()
-                        .ok_or_else(|| Error::InvalidCodegen {
-                            node_id,
-                            message: "Variable reference is missing".to_owned(),
-                        })
-                }
-                "input" => Ok(self.input(node_id, port_id)?.code),
-                "value" => Ok(self.local_value(node_id, port_id)?.code),
-                "output" => self
-                    .expressions
-                    .get(&(node_id, port_id.to_owned()))
-                    .map(|expression| expression.code.clone())
-                    .ok_or_else(|| Error::InvalidCodegen {
-                        node_id,
-                        message: format!("output {port_id} has no allocated storage"),
-                    }),
-                _ => Err(Error::InvalidTemplate {
-                    node_id,
-                    path: path.to_owned(),
-                    message: format!("unknown namespace: {namespace}"),
-                }),
-            },
-        )
-    }
-
     fn local_value(&self, node_id: Uuid, port_id: &str) -> Result<Expression, Error> {
         let node = self.graph.get_node(node_id).unwrap();
         let value = node
@@ -459,20 +445,20 @@ impl<'a> Context<'a> {
     }
 }
 
-pub(crate) fn string_literal(value: &str) -> String {
-    let mut literal = String::from("\"");
-    for byte in value.bytes() {
-        match byte {
-            b'"' => literal.push_str("\\\""),
-            b'\\' => literal.push_str("\\\\"),
-            b'?' => literal.push_str("\\?"),
-            b'\n' => literal.push_str("\\n"),
-            b'\r' => literal.push_str("\\r"),
-            b'\t' => literal.push_str("\\t"),
-            0x20..=0x7e => literal.push(char::from(byte)),
-            _ => write!(literal, "\\{byte:03o}").expect("write string literal"),
-        }
+fn constant(value: Value) -> Option<Constant> {
+    Some(match value {
+        Value::Bool(value) => Constant::Boolean(value),
+        Value::Int(value) => Constant::Integer(value),
+        Value::Float(value) => Constant::Float(value),
+        Value::String(value) => Constant::String(value),
+        Value::Pin(_) => return None,
+    })
+}
+fn core_value(value: Constant) -> Value {
+    match value {
+        Constant::Boolean(value) => Value::Bool(value),
+        Constant::Integer(value) => Value::Int(value),
+        Constant::Float(value) => Value::Float(value),
+        Constant::String(value) => Value::String(value),
     }
-    literal.push('"');
-    literal
 }

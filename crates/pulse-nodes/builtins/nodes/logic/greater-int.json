@@ -29,8 +29,14 @@
     }
   ],
   "codegen": {
-    "behavior": "expression",
-    "output": "result",
-    "template": "templates/arduino/greater-int.cpp.tpl"
+    "use": "pulse.operation",
+    "config": {
+      "operation": "greater",
+      "arguments": [
+        "a",
+        "b"
+      ],
+      "output": "result"
+    }
   }
 }

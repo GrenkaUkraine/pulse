@@ -22,8 +22,14 @@
     }
   ],
   "codegen": {
-    "behavior": "expression",
-    "output": "result",
-    "template": "templates/arduino/abs-int.cpp.tpl"
+    "use": "pulse.call",
+    "config": {
+      "module": "pulse.math",
+      "function": "abs",
+      "arguments": [
+        "value"
+      ],
+      "output": "result"
+    }
   }
 }

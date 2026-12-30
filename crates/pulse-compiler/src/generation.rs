@@ -5,9 +5,9 @@ use crate::{
     structured_flow::{Instruction, StructuredFlow},
     validation,
 };
+use pulse_codegen::model::LoweredNode;
 use pulse_core::{graph::Graph, project::PinMode};
-use pulse_nodes::codegen::Codegen;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 enum Step {
@@ -106,17 +106,9 @@ pub fn generate_project_with_registry(
         };
         line(&mut source, 1, &format!("pinMode({}, {mode});", pin.code));
     }
-    let mut initialized = HashSet::new();
-    for (id, definition) in &context.definitions {
-        if let Codegen::Statement { setup, .. } = &definition.codegen {
-            for path in setup {
-                let body = context.render(*id, path)?;
-                if initialized.insert(body.clone()) {
-                    for statement in body.trim_end().lines() {
-                        line(&mut source, 1, statement);
-                    }
-                }
-            }
+    for initializer in &context.setup {
+        for statement in initializer.lines() {
+            line(&mut source, 1, statement);
         }
     }
     source.push_str(&chain(&context, validated.setup)?);
@@ -154,16 +146,12 @@ fn structured_chain(context: &Context<'_>, plan: &StructuredFlow) -> Result<Stri
             Step::Else(indent) => line(&mut source, indent, "} else {"),
             Step::Close(indent) => line(&mut source, indent, "}"),
             Step::Instruction(block, index, indent) => match &plan.blocks[block][index] {
-                Instruction::Node(id) => match &context.definitions[id].codegen {
-                    Codegen::Entry { .. } => {}
-                    Codegen::Statement { template, .. } => {
-                        for statement in context.render(*id, template)?.trim_end().lines() {
+                Instruction::Node(id) => match &context.lowered[id] {
+                    LoweredNode::Entry { .. } => {}
+                    LoweredNode::Statement { .. } => {
+                        for statement in context.statement(*id)?.lines() {
                             line(&mut source, indent, statement);
                         }
-                    }
-                    Codegen::Registered(_) => {
-                        let (body, _) = context.registered_statement(*id)?;
-                        line(&mut source, indent, body);
                     }
                     _ => {
                         return Err(Error::InvalidCodegen {
@@ -177,15 +165,8 @@ fn structured_chain(context: &Context<'_>, plan: &StructuredFlow) -> Result<Stri
                     when_true,
                     when_false,
                 } => {
-                    let Codegen::Branch { condition, .. } = &context.definitions[node_id].codegen
-                    else {
-                        return Err(Error::InvalidCodegen {
-                            node_id: *node_id,
-                            message: "invalid branch in structured execution flow".to_owned(),
-                        });
-                    };
-                    let condition = context.input(*node_id, condition)?;
-                    line(&mut source, indent, &format!("if ({}) {{", condition.code));
+                    let condition = context.condition(*node_id)?;
+                    line(&mut source, indent, &format!("if ({condition}) {{"));
                     stack.push(Step::Close(indent));
                     stack.push(Step::Block(*when_false, indent + 1));
                     stack.push(Step::Else(indent));
@@ -214,45 +195,32 @@ fn merged_chain(context: &Context<'_>, flow: &ControlFlow) -> Result<String, Err
     jump(&mut source, 1, flow.nodes.first().copied(), &labels);
     for id in &flow.nodes {
         line(&mut source, 1, &format!("{}: {{", labels[id]));
-        match &context.definitions[id].codegen {
-            Codegen::Entry { next, .. } => jump(&mut source, 2, context.next(*id, next), &labels),
-            Codegen::Statement { template, next, .. } => {
-                for statement in context.render(*id, template)?.trim_end().lines() {
+        match &context.lowered[id] {
+            LoweredNode::Entry { next, .. } => {
+                jump(&mut source, 2, context.next(*id, next), &labels)
+            }
+            LoweredNode::Statement { next, .. } => {
+                for statement in context.statement(*id)?.lines() {
                     line(&mut source, 2, statement);
                 }
                 jump(&mut source, 2, context.next(*id, next), &labels);
             }
-            Codegen::Branch {
-                condition,
-                branches,
+            LoweredNode::Branch {
+                when_true,
+                when_false,
                 ..
             } => {
                 line(
                     &mut source,
                     2,
-                    &format!("if ({}) {{", context.input(*id, condition)?.code),
+                    &format!("if ({}) {{", context.condition(*id)?),
                 );
-                jump(
-                    &mut source,
-                    3,
-                    context.next(*id, &branches.when_true),
-                    &labels,
-                );
+                jump(&mut source, 3, context.next(*id, when_true), &labels);
                 line(&mut source, 2, "} else {");
-                jump(
-                    &mut source,
-                    3,
-                    context.next(*id, &branches.when_false),
-                    &labels,
-                );
+                jump(&mut source, 3, context.next(*id, when_false), &labels);
                 line(&mut source, 2, "}");
             }
-            Codegen::Registered(_) => {
-                let (body, next) = context.registered_statement(*id)?;
-                line(&mut source, 2, body);
-                jump(&mut source, 2, context.next(*id, next), &labels);
-            }
-            Codegen::Expression { .. } => {
+            LoweredNode::Expression { .. } => {
                 return Err(Error::InvalidCodegen {
                     node_id: *id,
                     message: "expression cannot appear in an execution chain".to_owned(),

@@ -22,8 +22,14 @@
     }
   ],
   "codegen": {
-    "behavior": "expression",
-    "output": "result",
-    "template": "templates/arduino/sign-int.cpp.tpl"
+    "use": "pulse.call",
+    "config": {
+      "module": "pulse.math",
+      "function": "sign",
+      "arguments": [
+        "value"
+      ],
+      "output": "result"
+    }
   }
 }

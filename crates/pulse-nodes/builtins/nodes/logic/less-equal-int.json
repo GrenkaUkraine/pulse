@@ -29,8 +29,14 @@
     }
   ],
   "codegen": {
-    "behavior": "expression",
-    "output": "result",
-    "template": "templates/arduino/less-equal-int.cpp.tpl"
+    "use": "pulse.operation",
+    "config": {
+      "operation": "less_equal",
+      "arguments": [
+        "a",
+        "b"
+      ],
+      "output": "result"
+    }
   }
 }

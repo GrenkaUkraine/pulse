@@ -69,11 +69,7 @@ where
     DefaultValue::deserialize(deserializer).map(Some)
 }
 
-pub fn load(
-    categories: &str,
-    nodes: &[(&str, &str)],
-    templates: &[(&str, &str)],
-) -> Result<Vec<NodeDefinition>, CatalogError> {
+pub fn load(categories: &str, nodes: &[(&str, &str)]) -> Result<Vec<NodeDefinition>, CatalogError> {
     let invalid = |path: &str, message: String| CatalogError::InvalidFile {
         path: path.to_owned(),
         message,
@@ -92,19 +88,6 @@ pub fn load(
             return Err(invalid(
                 "categories.json",
                 format!("duplicate category ID: {}", category.id),
-            ));
-        }
-    }
-    let mut template_paths = HashSet::new();
-    for (path, _) in templates {
-        if !path.starts_with("templates/")
-            || path.split('/').any(|part| part == ".." || part.is_empty())
-            || path.contains('\\')
-            || !template_paths.insert(path)
-        {
-            return Err(invalid(
-                path,
-                "invalid or duplicate template path".to_owned(),
             ));
         }
     }
@@ -175,7 +158,7 @@ pub fn load(
         let resolved = definition
             .resolve(&definition.initial_groups())
             .map_err(|message| invalid(path, message))?;
-        codegen::validate(&resolved, templates).map_err(|message| invalid(path, message))?;
+        codegen::validate(&resolved).map_err(|message| invalid(path, message))?;
         definitions.push(definition);
     }
     definitions.sort_by_key(|node| {

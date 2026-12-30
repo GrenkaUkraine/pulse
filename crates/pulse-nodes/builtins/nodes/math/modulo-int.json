@@ -29,8 +29,15 @@
     }
   ],
   "codegen": {
-    "behavior": "expression",
-    "output": "result",
-    "template": "templates/arduino/modulo-int.cpp.tpl"
+    "use": "pulse.call",
+    "config": {
+      "module": "pulse.math",
+      "function": "modulo",
+      "arguments": [
+        "a",
+        "b"
+      ],
+      "output": "result"
+    }
   }
 }

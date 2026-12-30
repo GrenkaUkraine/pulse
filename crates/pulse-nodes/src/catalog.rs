@@ -47,7 +47,3 @@ pub fn create(id: &str, position: NodePosition) -> Result<Node, CatalogError> {
         .instantiate(position)
         .map_err(CatalogError::InvalidDefinition)
 }
-
-pub fn template(path: &str) -> Option<&'static str> {
-    builtins::template(path)
-}

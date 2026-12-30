@@ -36,8 +36,16 @@
     }
   ],
   "codegen": {
-    "behavior": "expression",
-    "output": "result",
-    "template": "templates/arduino/clamp-int.cpp.tpl"
+    "use": "pulse.call",
+    "config": {
+      "module": "pulse.math",
+      "function": "clamp",
+      "arguments": [
+        "value",
+        "min",
+        "max"
+      ],
+      "output": "result"
+    }
   }
 }

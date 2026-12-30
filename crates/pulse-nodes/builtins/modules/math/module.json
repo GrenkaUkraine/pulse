@@ -1,0 +1,136 @@
+{
+  "id": "pulse.math",
+  "sources": [
+    "math.cpp"
+  ],
+  "generatedHeader": "pulse/math.h",
+  "exports": {
+    "divide": {
+      "symbol": "pulse::divide_int",
+      "parameters": [
+        {
+          "name": "a",
+          "type": "int64"
+        },
+        {
+          "name": "b",
+          "type": "int64"
+        }
+      ],
+      "returns": "int64",
+      "effects": "pure"
+    },
+    "modulo": {
+      "symbol": "pulse::modulo_int",
+      "parameters": [
+        {
+          "name": "a",
+          "type": "int64"
+        },
+        {
+          "name": "b",
+          "type": "int64"
+        }
+      ],
+      "returns": "int64",
+      "effects": "pure"
+    },
+    "negate": {
+      "symbol": "pulse::negate_int",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "int64"
+        }
+      ],
+      "returns": "int64",
+      "effects": "pure"
+    },
+    "abs": {
+      "symbol": "pulse::abs_int",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "int64"
+        }
+      ],
+      "returns": "int64",
+      "effects": "pure"
+    },
+    "min": {
+      "symbol": "pulse::min_int",
+      "parameters": [
+        {
+          "name": "a",
+          "type": "int64"
+        },
+        {
+          "name": "b",
+          "type": "int64"
+        }
+      ],
+      "returns": "int64",
+      "effects": "pure"
+    },
+    "max": {
+      "symbol": "pulse::max_int",
+      "parameters": [
+        {
+          "name": "a",
+          "type": "int64"
+        },
+        {
+          "name": "b",
+          "type": "int64"
+        }
+      ],
+      "returns": "int64",
+      "effects": "pure"
+    },
+    "clamp": {
+      "symbol": "pulse::clamp_int",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "int64"
+        },
+        {
+          "name": "min",
+          "type": "int64"
+        },
+        {
+          "name": "max",
+          "type": "int64"
+        }
+      ],
+      "returns": "int64",
+      "effects": "pure"
+    },
+    "sign": {
+      "symbol": "pulse::sign_int",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "int64"
+        }
+      ],
+      "returns": "int64",
+      "effects": "pure"
+    },
+    "power": {
+      "symbol": "pulse::power_int",
+      "parameters": [
+        {
+          "name": "base",
+          "type": "int64"
+        },
+        {
+          "name": "exponent",
+          "type": "int64"
+        }
+      ],
+      "returns": "int64",
+      "effects": "pure"
+    }
+  }
+}

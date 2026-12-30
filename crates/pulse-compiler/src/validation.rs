@@ -1,4 +1,5 @@
 use crate::{control_flow::ControlFlow, error::Error};
+use pulse_codegen::model::{EntryTarget, LoweredNode};
 use pulse_core::{
     board::BoardDefinition,
     connection::Connection,
@@ -8,11 +9,7 @@ use pulse_core::{
     project::PinMode,
     value::Value,
 };
-use pulse_nodes::{
-    catalog,
-    codegen::{Codegen, EntryTarget},
-    definition::NodeDefinition,
-};
+use pulse_nodes::{catalog, definition::NodeDefinition};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
@@ -128,8 +125,8 @@ fn find_entry(nodes: &[&Node], target: EntryTarget) -> Result<Option<Uuid>, Erro
                 return false;
             };
             matches!(
-                definition.codegen,
-                Codegen::Entry { target: entry_target, .. } if entry_target == target
+                definition.lower(node.pin_groups()),
+                Ok(LoweredNode::Entry { target: entry_target, .. }) if entry_target == target
             )
         })
         .map(|node| node.id())

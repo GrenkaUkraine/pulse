@@ -5,7 +5,6 @@ pub mod error;
 pub mod generation;
 mod structured_flow;
 mod symbols;
-mod template;
 pub mod validation;
 
 pub use generation::{

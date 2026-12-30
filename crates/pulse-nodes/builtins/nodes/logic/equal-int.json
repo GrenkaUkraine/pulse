@@ -27,8 +27,14 @@
     }
   ],
   "codegen": {
-    "behavior": "expression",
-    "output": "result",
-    "template": "templates/arduino/equal-int.cpp.tpl"
+    "use": "pulse.operation",
+    "config": {
+      "operation": "equal",
+      "arguments": [
+        "a",
+        "b"
+      ],
+      "output": "result"
+    }
   }
 }

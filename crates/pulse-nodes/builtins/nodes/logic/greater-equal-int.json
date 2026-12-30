@@ -29,8 +29,14 @@
     }
   ],
   "codegen": {
-    "behavior": "expression",
-    "output": "result",
-    "template": "templates/arduino/greater-equal-int.cpp.tpl"
+    "use": "pulse.operation",
+    "config": {
+      "operation": "greater_equal",
+      "arguments": [
+        "a",
+        "b"
+      ],
+      "output": "result"
+    }
   }
 }

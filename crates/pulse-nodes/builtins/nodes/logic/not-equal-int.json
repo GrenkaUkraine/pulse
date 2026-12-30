@@ -29,8 +29,14 @@
     }
   ],
   "codegen": {
-    "behavior": "expression",
-    "output": "result",
-    "template": "templates/arduino/not-equal-int.cpp.tpl"
+    "use": "pulse.operation",
+    "config": {
+      "operation": "not_equal",
+      "arguments": [
+        "a",
+        "b"
+      ],
+      "output": "result"
+    }
   }
 }

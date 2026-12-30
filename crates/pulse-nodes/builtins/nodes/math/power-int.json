@@ -29,8 +29,15 @@
     }
   ],
   "codegen": {
-    "behavior": "expression",
-    "output": "result",
-    "template": "templates/arduino/power-int.cpp.tpl"
+    "use": "pulse.call",
+    "config": {
+      "module": "pulse.math",
+      "function": "power",
+      "arguments": [
+        "base",
+        "exponent"
+      ],
+      "output": "result"
+    }
   }
 }

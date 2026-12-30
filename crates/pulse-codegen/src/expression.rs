@@ -1,104 +1,187 @@
+use crate::{
+    module::{Function, Type},
+    operation::{Helper, Operation},
+};
+use serde::Deserialize;
+use std::{collections::BTreeSet, fmt::Write};
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum Constant {
+    Boolean(bool),
+    Integer(i64),
+    Float(f64),
+    String(String),
+}
+impl Constant {
+    pub fn data_type(&self) -> Type {
+        match self {
+            Self::Boolean(_) => Type::Boolean,
+            Self::Integer(_) => Type::Int64,
+            Self::Float(_) => Type::Float,
+            Self::String(_) => Type::String,
+        }
+    }
+    pub fn code(&self) -> String {
+        match self {
+            Self::Boolean(value) => value.to_string(),
+            Self::Integer(i64::MIN) => "(-9223372036854775807LL - 1LL)".to_owned(),
+            Self::Integer(value) => format!("{value}LL"),
+            Self::Float(value) => format!("{value:.17e}"),
+            Self::String(value) => string_literal(value),
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectValue {
+    SerialBaudRate,
+}
+#[derive(Clone, Debug)]
+pub enum Reference {
+    Input(String),
+    Local(String),
+    Output(String),
+    Variable,
+    Project(ProjectValue),
+}
 #[derive(Clone, Debug)]
 pub enum Expression {
-    Input(String),
-    Integer(i64),
+    Reference {
+        reference: Reference,
+        data_type: Type,
+    },
+    Literal(Constant),
     Int64Array(Vec<Expression>),
-    Add(Box<Expression>, Box<Expression>),
+    Operation {
+        operation: Operation,
+        arguments: Vec<Expression>,
+    },
     Call {
-        function: crate::module::Function,
+        function: Function,
         arguments: Vec<Expression>,
     },
 }
 #[derive(Clone, Debug)]
 pub struct Rendered {
     pub code: String,
-    pub constant: Option<i64>,
-    pub needs_add_helper: bool,
+    pub constant: Option<Constant>,
+    pub helpers: BTreeSet<Helper>,
 }
-pub const ADD_HELPER: &str = "static int64_t pulse_add_int(int64_t a, int64_t b) { const uint64_t result = static_cast<uint64_t>(a) + static_cast<uint64_t>(b); return result <= static_cast<uint64_t>(INT64_MAX) ? static_cast<int64_t>(result) : -1 - static_cast<int64_t>(UINT64_MAX - result); }";
+impl Rendered {
+    pub fn literal(value: Constant) -> Self {
+        Self {
+            code: value.code(),
+            constant: Some(value),
+            helpers: BTreeSet::new(),
+        }
+    }
+}
 impl Expression {
-    pub fn input_ids(&self) -> Vec<&str> {
-        match self {
-            Self::Input(id) => vec![id],
-            Self::Integer(_) => Vec::new(),
-            Self::Int64Array(values) => values.iter().flat_map(Self::input_ids).collect(),
-            Self::Call { arguments, .. } => arguments.iter().flat_map(Self::input_ids).collect(),
-            Self::Add(a, b) => {
-                let mut ids = a.input_ids();
-                ids.extend(b.input_ids());
-                ids
-            }
+    pub fn input(id: String, data_type: Type) -> Self {
+        Self::Reference {
+            reference: Reference::Input(id),
+            data_type,
         }
     }
-    pub fn data_type(&self) -> crate::module::Type {
+    pub fn data_type(&self) -> Type {
         match self {
+            Self::Reference { data_type, .. } => *data_type,
+            Self::Literal(value) => value.data_type(),
+            Self::Int64Array(_) => Type::Int64Array,
+            Self::Operation { operation, .. } => operation.returns(),
             Self::Call { function, .. } => function.returns,
-            Self::Int64Array(_) => crate::module::Type::Int64Array,
-            _ => crate::module::Type::Int64,
         }
     }
-    pub fn typed_inputs(&self) -> Vec<(&str, crate::module::Type)> {
+    pub fn references(&self) -> Vec<(&Reference, Type)> {
         match self {
-            Self::Call {
-                function,
-                arguments,
-            } => arguments
-                .iter()
-                .zip(&function.parameters)
-                .flat_map(|(argument, param)| {
-                    argument.input_ids().into_iter().map(|id| {
-                        (
-                            id,
-                            if param.data_type == crate::module::Type::Int64Array {
-                                crate::module::Type::Int64
-                            } else {
-                                param.data_type
-                            },
-                        )
-                    })
-                })
-                .collect(),
-            _ => self
-                .input_ids()
-                .into_iter()
-                .map(|id| (id, crate::module::Type::Int64))
-                .collect(),
+            Self::Reference {
+                reference,
+                data_type,
+            } => vec![(reference, *data_type)],
+            Self::Int64Array(arguments)
+            | Self::Operation { arguments, .. }
+            | Self::Call { arguments, .. } => arguments.iter().flat_map(Self::references).collect(),
+            Self::Literal(_) => Vec::new(),
         }
     }
-    pub fn modules(&self) -> std::collections::BTreeSet<String> {
+    pub fn has_io(&self) -> bool {
         match self {
             Self::Call {
                 function,
                 arguments,
             } => {
-                let mut result = std::collections::BTreeSet::from([function.module.clone()]);
-                for arg in arguments {
-                    result.extend(arg.modules());
-                }
-                result
+                function.effects == crate::module::Effects::Io || arguments.iter().any(Self::has_io)
             }
-            Self::Int64Array(values) => values.iter().flat_map(Self::modules).collect(),
-            Self::Add(a, b) => {
-                let mut result = a.modules();
-                result.extend(b.modules());
-                result
+            Self::Int64Array(arguments) | Self::Operation { arguments, .. } => {
+                arguments.iter().any(Self::has_io)
             }
-            _ => Default::default(),
+            _ => false,
         }
+    }
+    pub fn modules(&self) -> BTreeSet<String> {
+        let (module, arguments) = match self {
+            Self::Call {
+                function,
+                arguments,
+            } => (Some(function.module.clone()), arguments),
+            Self::Int64Array(arguments) | Self::Operation { arguments, .. } => (None, arguments),
+            _ => return BTreeSet::new(),
+        };
+        let mut result: BTreeSet<_> = arguments.iter().flat_map(Self::modules).collect();
+        result.extend(module);
+        result
     }
     pub fn render(
         &self,
-        input: &mut impl FnMut(&str) -> Result<Rendered, String>,
+        resolve: &mut impl FnMut(&Reference, Type) -> Result<Rendered, String>,
     ) -> Result<Rendered, String> {
         match self {
-            Self::Input(id) => input(id),
+            Self::Reference {
+                reference,
+                data_type,
+            } => resolve(reference, *data_type),
+            Self::Literal(value) => Ok(Rendered::literal(value.clone())),
+            Self::Operation {
+                operation,
+                arguments,
+            } => operation.render(
+                arguments
+                    .iter()
+                    .map(|arg| arg.render(resolve))
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+            Self::Call {
+                function,
+                arguments,
+            } => {
+                let args = arguments
+                    .iter()
+                    .map(|arg| arg.render(resolve))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(Rendered {
+                    code: format!(
+                        "{}({})",
+                        function.symbol,
+                        args.iter()
+                            .map(|arg| arg.code.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                    constant: None,
+                    helpers: args
+                        .iter()
+                        .flat_map(|arg| arg.helpers.iter().copied())
+                        .collect(),
+                })
+            }
             Self::Int64Array(values) => {
                 if values.is_empty() {
                     return Err("C++ array arguments must not be empty".to_owned());
                 }
                 let values = values
                     .iter()
-                    .map(|value| value.render(input))
+                    .map(|value| value.render(resolve))
                     .collect::<Result<Vec<_>, _>>()?;
                 Ok(Rendered {
                     code: format!(
@@ -111,57 +194,30 @@ impl Expression {
                             .join(", ")
                     ),
                     constant: None,
-                    needs_add_helper: values.iter().any(|value| value.needs_add_helper),
-                })
-            }
-            Self::Call {
-                function,
-                arguments,
-            } => {
-                let args = arguments
-                    .iter()
-                    .map(|arg| arg.render(input))
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(Rendered {
-                    code: format!(
-                        "{}({})",
-                        function.symbol,
-                        args.iter()
-                            .map(|arg| arg.code.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    ),
-                    constant: None,
-                    needs_add_helper: args.iter().any(|arg| arg.needs_add_helper),
-                })
-            }
-            Self::Integer(value) => Ok(Rendered {
-                code: if *value == i64::MIN {
-                    "(-9223372036854775807LL - 1LL)".to_owned()
-                } else {
-                    format!("{value}LL")
-                },
-                constant: Some(*value),
-                needs_add_helper: false,
-            }),
-            Self::Add(a, b) => {
-                let a = a.render(input)?;
-                let b = b.render(input)?;
-                if let (Some(a), Some(b)) = (a.constant, b.constant) {
-                    return Self::Integer(a.wrapping_add(b)).render(input);
-                }
-                if a.constant == Some(0) {
-                    return Ok(b);
-                }
-                if b.constant == Some(0) {
-                    return Ok(a);
-                }
-                Ok(Rendered {
-                    code: format!("pulse_add_int({}, {})", a.code, b.code),
-                    constant: None,
-                    needs_add_helper: true,
+                    helpers: values
+                        .iter()
+                        .flat_map(|value| value.helpers.iter().copied())
+                        .collect(),
                 })
             }
         }
     }
+}
+
+pub fn string_literal(value: &str) -> String {
+    let mut literal = String::from("\"");
+    for byte in value.bytes() {
+        match byte {
+            b'"' => literal.push_str("\\\""),
+            b'\\' => literal.push_str("\\\\"),
+            b'?' => literal.push_str("\\?"),
+            b'\n' => literal.push_str("\\n"),
+            b'\r' => literal.push_str("\\r"),
+            b'\t' => literal.push_str("\\t"),
+            0x20..=0x7e => literal.push(char::from(byte)),
+            _ => write!(literal, "\\{byte:03o}").expect("write string literal"),
+        }
+    }
+    literal.push('"');
+    literal
 }

@@ -23,7 +23,6 @@ fn main() {
     let mut source = String::new();
     for (name, directory, extension) in [
         ("NODE_FILES", "nodes", ".json"),
-        ("TEMPLATE_FILES", "templates", ".cpp.tpl"),
         ("MODULE_FILES", "modules", ".json"),
         ("MODULE_ASSETS", "modules", ".cpp"),
         ("MODULE_HEADER_FILES", "modules", ".h"),

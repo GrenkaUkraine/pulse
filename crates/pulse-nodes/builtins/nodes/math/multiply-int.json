@@ -29,8 +29,14 @@
     }
   ],
   "codegen": {
-    "behavior": "expression",
-    "output": "result",
-    "template": "templates/arduino/multiply-int.cpp.tpl"
+    "use": "pulse.operation",
+    "config": {
+      "operation": "multiply",
+      "arguments": [
+        "a",
+        "b"
+      ],
+      "output": "result"
+    }
   }
 }

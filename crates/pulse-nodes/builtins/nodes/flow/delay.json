@@ -30,9 +30,17 @@
     }
   ],
   "codegen": {
-    "behavior": "statement",
-    "entry": "exec_in",
-    "next": "exec_out",
-    "template": "templates/arduino/delay.cpp.tpl"
+    "use": "pulse.call",
+    "config": {
+      "module": "pulse.arduino",
+      "function": "delay",
+      "arguments": [
+        "duration_ms"
+      ],
+      "execution": {
+        "entry": "exec_in",
+        "next": "exec_out"
+      }
+    }
   }
 }

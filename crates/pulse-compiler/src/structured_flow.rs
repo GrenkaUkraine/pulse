@@ -1,5 +1,5 @@
 use crate::{context::Context, control_flow::ControlFlow, error::Error};
-use pulse_nodes::codegen::Codegen;
+use pulse_codegen::model::LoweredNode;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
@@ -26,19 +26,18 @@ impl StructuredFlow {
     pub fn new(context: &Context<'_>, flow: &ControlFlow) -> Result<Option<Self>, Error> {
         let mut successors = HashMap::new();
         for id in &flow.nodes {
-            let next = match &context.definitions[id].codegen {
-                Codegen::Entry { next, .. } | Codegen::Statement { next, .. } => {
+            let next = match &context.lowered[id] {
+                LoweredNode::Entry { next, .. } | LoweredNode::Statement { next, .. } => {
                     Successors::Next(context.next(*id, next))
                 }
-                Codegen::Registered(_) => {
-                    let (_, next) = context.registered_statement(*id)?;
-                    Successors::Next(context.next(*id, next))
+                LoweredNode::Branch {
+                    when_true,
+                    when_false,
+                    ..
+                } => {
+                    Successors::Branch(context.next(*id, when_true), context.next(*id, when_false))
                 }
-                Codegen::Branch { branches, .. } => Successors::Branch(
-                    context.next(*id, &branches.when_true),
-                    context.next(*id, &branches.when_false),
-                ),
-                Codegen::Expression { .. } => {
+                LoweredNode::Expression { .. } => {
                     return Err(Error::InvalidCodegen {
                         node_id: *id,
                         message: "expression cannot appear in an execution chain".to_owned(),

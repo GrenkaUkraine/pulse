@@ -1,7 +1,11 @@
 pub mod call;
 pub mod expression;
+pub mod model;
 pub mod module;
+pub mod operation;
+pub mod providers;
 pub mod registry;
+pub mod spec;
 
 use serde::Deserialize;
 #[derive(Clone, Debug, Deserialize)]

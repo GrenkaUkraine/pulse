@@ -85,16 +85,6 @@ pub(crate) fn collect(graph: &Graph) -> Vec<Diagnostic> {
             Error::InvalidCodegen { node_id, message } => {
                 Diagnostic::new("invalidCodegen", message, vec![node_id], None)
             }
-            Error::InvalidTemplate {
-                node_id,
-                path,
-                message,
-            } => Diagnostic::new(
-                "invalidTemplate",
-                format!("Template {path}: {message}"),
-                vec![node_id],
-                None,
-            ),
             Error::MultipleConnections { node_id, port_id } => Diagnostic::new(
                 "multipleConnections",
                 "Only one connection is supported for this port.",

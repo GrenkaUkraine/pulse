@@ -1,0 +1,83 @@
+{
+  "id": "pulse.serial",
+  "backend": "arduino",
+  "sources": [
+    "serial.cpp"
+  ],
+  "headerFiles": {
+    "pulse/serial.h": "serial.h"
+  },
+  "exports": {
+    "begin": {
+      "symbol": "pulse::serial_begin",
+      "parameters": [
+        {
+          "name": "baud",
+          "type": "int64"
+        }
+      ],
+      "returns": "void",
+      "effects": "io"
+    },
+    "read": {
+      "symbol": "pulse::serial_read",
+      "parameters": [],
+      "returns": "int64",
+      "effects": "io"
+    },
+    "available": {
+      "symbol": "pulse::serial_available",
+      "parameters": [],
+      "returns": "int64",
+      "effects": "io"
+    },
+    "print": {
+      "symbol": "pulse::serial_print",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "string"
+        },
+        {
+          "name": "new_line",
+          "type": "boolean"
+        }
+      ],
+      "returns": "void",
+      "effects": "io"
+    },
+    "print_int": {
+      "symbol": "pulse::serial_print_int",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "int64"
+        },
+        {
+          "name": "new_line",
+          "type": "boolean"
+        }
+      ],
+      "returns": "void",
+      "effects": "io"
+    },
+    "print_bool": {
+      "symbol": "pulse::serial_print_bool",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "boolean"
+        },
+        {
+          "name": "new_line",
+          "type": "boolean"
+        }
+      ],
+      "returns": "void",
+      "effects": "io"
+    }
+  },
+  "headers": [
+    "pulse/serial.h"
+  ]
+}

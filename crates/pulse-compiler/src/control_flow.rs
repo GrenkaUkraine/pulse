@@ -1,5 +1,5 @@
 use pulse_core::{graph::Graph, port::PortKind};
-use pulse_nodes::{catalog, codegen::Codegen};
+use pulse_nodes::catalog;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use uuid::Uuid;
 
@@ -42,20 +42,14 @@ impl ControlFlow {
             for (_, next) in outgoing {
                 parents.entry(*next).or_default().push(*id);
             }
-            let connected = |port: &str| outgoing.iter().any(|(name, _)| name == port);
-            let definition = catalog::find(graph.get_node(*id)?.node_type());
-            let exits_here = match definition.as_ref().map(|definition| &definition.codegen) {
-                Some(Codegen::Entry { next, .. } | Codegen::Statement { next, .. }) => {
-                    !connected(next)
-                }
-                Some(codegen @ Codegen::Registered(_)) => codegen
-                    .registered_next()
-                    .is_none_or(|next| !connected(&next)),
-                Some(Codegen::Branch { branches, .. }) => {
-                    !connected(&branches.when_true) || !connected(&branches.when_false)
-                }
-                _ => true,
-            };
+            let node = graph.get_node(*id)?;
+            let definition = catalog::find(node.node_type())?;
+            let model = definition.lower(node.pin_groups()).ok()?;
+            let exits_here = model
+                .execution_outputs()
+                .iter()
+                .any(|port| !outgoing.iter().any(|(name, _)| name == port))
+                || model.execution_outputs().is_empty();
             if exits_here {
                 exits.push(*id);
             }

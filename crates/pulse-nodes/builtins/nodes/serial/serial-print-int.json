@@ -33,13 +33,32 @@
     }
   ],
   "codegen": {
-    "behavior": "statement",
-    "entry": "exec_in",
-    "next": "exec_out",
-    "template": "templates/arduino/serial-print-int.cpp.tpl",
-    "setup": [
-      "templates/arduino/serial-begin.cpp.tpl"
-    ]
+    "use": "pulse.call",
+    "config": {
+      "module": "pulse.serial",
+      "function": "print_int",
+      "arguments": [
+        "value",
+        "new_line"
+      ],
+      "execution": {
+        "entry": "exec_in",
+        "next": "exec_out"
+      },
+      "setup": [
+        {
+          "call": {
+            "module": "pulse.serial",
+            "function": "begin",
+            "arguments": [
+              {
+                "project": "serial_baud_rate"
+              }
+            ]
+          }
+        }
+      ]
+    }
   },
   "requirements": {
     "backends": [

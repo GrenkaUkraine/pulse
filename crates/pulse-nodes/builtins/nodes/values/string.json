@@ -17,8 +17,10 @@
     }
   ],
   "codegen": {
-    "behavior": "expression",
-    "output": "value",
-    "template": "templates/arduino/string.cpp.tpl"
+    "use": "pulse.value",
+    "config": {
+      "port": "value",
+      "type": "string"
+    }
   }
 }

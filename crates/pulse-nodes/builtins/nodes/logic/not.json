@@ -21,8 +21,13 @@
     }
   ],
   "codegen": {
-    "behavior": "expression",
-    "output": "result",
-    "template": "templates/arduino/not.cpp.tpl"
+    "use": "pulse.operation",
+    "config": {
+      "operation": "not",
+      "arguments": [
+        "input"
+      ],
+      "output": "result"
+    }
   }
 }

@@ -24,11 +24,6 @@ pub enum Error {
         node_id: Uuid,
         message: String,
     },
-    InvalidTemplate {
-        node_id: Uuid,
-        path: String,
-        message: String,
-    },
     MultipleConnections {
         node_id: Uuid,
         port_id: String,
@@ -108,11 +103,6 @@ impl fmt::Display for Error {
             Self::InvalidCodegen { node_id, message } => {
                 write!(formatter, "node {node_id}: {message}")
             }
-            Self::InvalidTemplate {
-                node_id,
-                path,
-                message,
-            } => write!(formatter, "node {node_id}, template {path}: {message}"),
             Self::MultipleConnections { node_id, port_id } => {
                 write!(
                     formatter,

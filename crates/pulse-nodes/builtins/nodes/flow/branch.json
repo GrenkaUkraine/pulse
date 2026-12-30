@@ -33,10 +33,10 @@
     }
   ],
   "codegen": {
-    "behavior": "branch",
-    "entry": "exec_in",
-    "condition": "condition",
-    "branches": {
+    "use": "pulse.branch",
+    "config": {
+      "entry": "exec_in",
+      "condition": "condition",
       "true": "true",
       "false": "false"
     }

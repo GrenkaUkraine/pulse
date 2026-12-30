@@ -1,24 +1,7 @@
+pub use crate::model::LoweredNode;
 use crate::{CodegenSpec, expression::Expression};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
-pub enum LoweredNode {
-    Expression {
-        output: String,
-        expression: Expression,
-    },
-    Statement {
-        entry: String,
-        next: String,
-        expression: Expression,
-    },
-}
-impl LoweredNode {
-    pub fn expression(&self) -> &Expression {
-        match self {
-            Self::Expression { expression, .. } | Self::Statement { expression, .. } => expression,
-        }
-    }
-}
 pub trait Provider: Send + Sync {
     fn lower(
         &self,
@@ -195,9 +178,16 @@ impl Provider for ReduceProvider {
         let first = inputs
             .next()
             .ok_or_else(|| "Reduction requires inputs".to_owned())?;
-        let expression = inputs.fold(Expression::Input(first.clone()), |left, right| {
-            Expression::Add(Box::new(left), Box::new(Expression::Input(right.clone())))
-        });
+        let expression = inputs.fold(
+            Expression::input(first.clone(), crate::module::Type::Int64),
+            |left, right| Expression::Operation {
+                operation: crate::operation::Operation::Add,
+                arguments: vec![
+                    left,
+                    Expression::input(right.clone(), crate::module::Type::Int64),
+                ],
+            },
+        );
         Ok(LoweredNode::Expression {
             output: config.output,
             expression,
@@ -212,6 +202,24 @@ pub fn create_standard() -> Registry {
     registry
         .register("pulse.call", crate::call::CallProvider)
         .expect("unique built-in provider");
+    registry
+        .register("pulse.entry", crate::providers::EntryProvider)
+        .expect("unique provider");
+    registry
+        .register("pulse.branch", crate::providers::BranchProvider)
+        .expect("unique provider");
+    registry
+        .register("pulse.value", crate::providers::ValueProvider)
+        .expect("unique provider");
+    registry
+        .register("pulse.operation", crate::providers::OperationProvider)
+        .expect("unique provider");
+    registry
+        .register("pulse.sequence", crate::providers::SequenceProvider)
+        .expect("unique provider");
+    registry
+        .register("pulse.variable", crate::providers::VariableProvider)
+        .expect("unique provider");
     registry
 }
 pub fn standard() -> &'static Registry {

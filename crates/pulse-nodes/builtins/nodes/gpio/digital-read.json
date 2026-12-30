@@ -41,14 +41,34 @@
     }
   ],
   "codegen": {
-    "behavior": "statement",
-    "entry": "exec_in",
-    "next": "exec_out",
-    "template": "templates/arduino/digital-read.cpp.tpl",
-    "outputs": {
-      "value": {
-        "storage": "temporary"
-      }
+    "use": "pulse.sequence",
+    "config": {
+      "execution": {
+        "entry": "exec_in",
+        "next": "exec_out"
+      },
+      "steps": [
+        {
+          "capture": "value",
+          "expression": {
+            "operation": "equal",
+            "arguments": [
+              {
+                "call": {
+                  "module": "pulse.arduino",
+                  "function": "digitalRead",
+                  "arguments": [
+                    "pin"
+                  ]
+                }
+              },
+              {
+                "literal": 1
+              }
+            ]
+          }
+        }
+      ]
     }
   },
   "requirements": {

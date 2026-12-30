@@ -19,6 +19,28 @@
       ],
       "returns": "void",
       "effects": "io"
+    },
+    "digitalRead": {
+      "symbol": "digitalRead",
+      "parameters": [
+        {
+          "name": "pin",
+          "type": "pin"
+        }
+      ],
+      "returns": "int64",
+      "effects": "io"
+    },
+    "delay": {
+      "symbol": "delay",
+      "parameters": [
+        {
+          "name": "duration_ms",
+          "type": "int64"
+        }
+      ],
+      "returns": "void",
+      "effects": "io"
     }
   }
 }

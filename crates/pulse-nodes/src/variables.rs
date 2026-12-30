@@ -1,12 +1,8 @@
-use crate::{
-    codegen::Codegen,
-    definition::{ControlKind, NodeCategory, NodeDefinition, NodeKind, PortDefinition},
-};
+use crate::definition::{ControlKind, NodeCategory, NodeDefinition, NodeKind, PortDefinition};
 use pulse_core::{
     port::PortKind,
     variable::{VariableOperation, parse_type, ports},
 };
-use std::collections::BTreeMap;
 
 pub fn definition(id: &str) -> Option<NodeDefinition> {
     let (operation, data_type) = parse_type(id)?;
@@ -57,19 +53,22 @@ pub fn definition(id: &str) -> Option<NodeDefinition> {
                 }
             })
             .collect(),
-        codegen: if get {
-            Codegen::Expression {
-                output: "value".to_owned(),
-                template: "templates/arduino/variable-get.cpp.tpl".to_owned(),
-            }
-        } else {
-            Codegen::Statement {
-                entry: "exec_in".to_owned(),
-                next: "exec_out".to_owned(),
-                template: "templates/arduino/variable-set.cpp.tpl".to_owned(),
-                outputs: BTreeMap::new(),
-                setup: Vec::new(),
-            }
+        codegen: pulse_codegen::CodegenSpec {
+            provider: "pulse.variable".to_owned(),
+            config: {
+                let data_type = match data_type.id() {
+                    "boolean" => "boolean",
+                    "int" => "int64",
+                    "float" => "float",
+                    _ => "string",
+                };
+                let mut config = serde_json::json!({ "operation": if get { "get" } else { "set" }, "type": data_type, "port": "value" });
+                if !get {
+                    config["execution"] =
+                        serde_json::json!({ "entry": "exec_in", "next": "exec_out" });
+                }
+                config
+            },
         },
     })
 }

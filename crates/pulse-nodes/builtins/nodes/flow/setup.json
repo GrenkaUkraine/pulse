@@ -14,8 +14,10 @@
     }
   ],
   "codegen": {
-    "behavior": "entry",
-    "target": "setup",
-    "next": "exec"
+    "use": "pulse.entry",
+    "config": {
+      "target": "setup",
+      "next": "exec"
+    }
   }
 }

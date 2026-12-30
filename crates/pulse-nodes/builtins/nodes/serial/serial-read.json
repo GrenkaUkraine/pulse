@@ -31,21 +31,53 @@
     }
   ],
   "codegen": {
-    "behavior": "statement",
-    "entry": "exec_in",
-    "next": "exec_out",
-    "template": "templates/arduino/serial-read.cpp.tpl",
-    "outputs": {
-      "value": {
-        "storage": "temporary"
+    "use": "pulse.sequence",
+    "config": {
+      "execution": {
+        "entry": "exec_in",
+        "next": "exec_out"
       },
-      "received": {
-        "storage": "temporary"
-      }
-    },
-    "setup": [
-      "templates/arduino/serial-begin.cpp.tpl"
-    ]
+      "steps": [
+        {
+          "capture": "value",
+          "expression": {
+            "call": {
+              "module": "pulse.serial",
+              "function": "read",
+              "arguments": []
+            }
+          }
+        },
+        {
+          "capture": "received",
+          "expression": {
+            "operation": "greater_equal",
+            "arguments": [
+              {
+                "output": "value",
+                "type": "int64"
+              },
+              {
+                "literal": 0
+              }
+            ]
+          }
+        }
+      ],
+      "setup": [
+        {
+          "call": {
+            "module": "pulse.serial",
+            "function": "begin",
+            "arguments": [
+              {
+                "project": "serial_baud_rate"
+              }
+            ]
+          }
+        }
+      ]
+    }
   },
   "requirements": {
     "backends": [

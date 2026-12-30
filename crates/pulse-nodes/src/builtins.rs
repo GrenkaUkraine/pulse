@@ -7,22 +7,11 @@ pub(crate) fn definitions() -> impl Iterator<Item = NodeDefinition> {
     static DEFINITIONS: OnceLock<Vec<NodeDefinition>> = OnceLock::new();
     DEFINITIONS
         .get_or_init(|| {
-            loader::load(
-                include_str!("../builtins/categories.json"),
-                NODE_FILES,
-                TEMPLATE_FILES,
-            )
-            .expect("valid built-in node catalog")
+            loader::load(include_str!("../builtins/categories.json"), NODE_FILES)
+                .expect("valid built-in node catalog")
         })
         .iter()
         .cloned()
-}
-
-pub(crate) fn template(path: &str) -> Option<&'static str> {
-    TEMPLATE_FILES
-        .iter()
-        .find(|(name, _)| *name == path)
-        .map(|(_, source)| *source)
 }
 
 pub(crate) fn module_files() -> &'static [(&'static str, &'static str)] {
