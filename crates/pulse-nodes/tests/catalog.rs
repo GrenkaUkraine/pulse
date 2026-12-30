@@ -45,7 +45,8 @@ fn lists_and_finds_builtin_nodes() {
             "math.max_int",
             "math.clamp_int",
             "math.sign_int",
-            "math.power_int"
+            "math.power_int",
+            "math.median_int"
         ]
     );
     for id in ids {

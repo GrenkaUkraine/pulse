@@ -1,0 +1,46 @@
+{
+  "id": "math.median_int",
+  "title": "Median (Integer)",
+  "description": "Return the median of all input integers. For an even input count, average the two middle values and truncate toward zero.",
+  "category": "math",
+  "kind": "logic",
+  "icon": "calculator",
+  "order": 12,
+  "pins": [
+    {
+      "id": "result",
+      "direction": "output",
+      "dataType": "int"
+    }
+  ],
+  "codegen": {
+    "use": "pulse.call",
+    "config": {
+      "module": "pulse.signal",
+      "function": "median",
+      "arguments": [
+        {
+          "group": "values"
+        }
+      ],
+      "output": "result"
+    }
+  },
+  "pinGroups": [
+    {
+      "id": "values",
+      "direction": "input",
+      "dataType": "int",
+      "initialCount": 3,
+      "minCount": 2,
+      "initialIds": [
+        "a",
+        "b",
+        "c"
+      ],
+      "titleTemplate": "",
+      "defaultValue": 0,
+      "showControl": true
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "pulse.arduino",
+  "backend": "arduino",
+  "headers": [
+    "Arduino.h"
+  ],
+  "exports": {
+    "digitalWrite": {
+      "symbol": "digitalWrite",
+      "parameters": [
+        {
+          "name": "pin",
+          "type": "pin"
+        },
+        {
+          "name": "value",
+          "type": "boolean"
+        }
+      ],
+      "returns": "void",
+      "effects": "io"
+    }
+  }
+}

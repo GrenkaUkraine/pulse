@@ -28,6 +28,8 @@ pub(crate) struct Context<'a> {
     pub board: &'a BoardDefinition,
     pub definitions: BTreeMap<Uuid, NodeDefinition>,
     pub declarations: Vec<String>,
+    pub used_modules: BTreeSet<String>,
+    statements: HashMap<Uuid, (String, String)>,
     inputs: HashMap<(Uuid, String), (Uuid, String)>,
     execution: HashMap<(Uuid, String), Uuid>,
     expressions: HashMap<(Uuid, String), Expression>,
@@ -171,6 +173,8 @@ impl<'a> Context<'a> {
             board,
             definitions,
             declarations,
+            used_modules: BTreeSet::new(),
+            statements: HashMap::new(),
             inputs,
             execution,
             expressions,
@@ -227,7 +231,7 @@ impl<'a> Context<'a> {
                     .registry
                     .lower(spec, &pulse_nodes::pin_groups::identities(&groups));
                 match lowered.and_then(|lowered| {
-                    let result = lowered.expression.render(&mut |port| {
+                    let result = lowered.expression().render(&mut |port| {
                         let value = self.input(*id, port).map_err(|error| error.to_string())?;
                         Ok(pulse_codegen::expression::Rendered {
                             code: value.code,
@@ -238,9 +242,10 @@ impl<'a> Context<'a> {
                             needs_add_helper: false,
                         })
                     })?;
-                    Ok((lowered.output, result))
+                    Ok((lowered, result))
                 }) {
-                    Ok((output, result)) => {
+                    Ok((lowered, result)) => {
+                        self.used_modules.extend(lowered.expression().modules());
                         if result.needs_add_helper
                             && !self
                                 .declarations
@@ -250,13 +255,21 @@ impl<'a> Context<'a> {
                             self.declarations
                                 .push(pulse_codegen::expression::ADD_HELPER.to_owned());
                         }
-                        self.expressions.insert(
-                            (*id, output),
-                            Expression {
-                                code: result.code,
-                                value: result.constant.map(Value::Int),
-                            },
-                        );
+                        match lowered {
+                            pulse_codegen::registry::LoweredNode::Expression { output, .. } => {
+                                self.expressions.insert(
+                                    (*id, output),
+                                    Expression {
+                                        code: result.code,
+                                        value: result.constant.map(Value::Int),
+                                    },
+                                );
+                            }
+                            pulse_codegen::registry::LoweredNode::Statement { next, .. } => {
+                                self.statements
+                                    .insert(*id, (format!("{};", result.code), next));
+                            }
+                        }
                     }
                     Err(message) => errors.push(Error::InvalidCodegen {
                         node_id: *id,
@@ -348,6 +361,15 @@ impl<'a> Context<'a> {
         Ok(expression)
     }
 
+    pub fn registered_statement(&self, node_id: Uuid) -> Result<(&str, &str), Error> {
+        self.statements
+            .get(&node_id)
+            .map(|(code, next)| (code.as_str(), next.as_str()))
+            .ok_or_else(|| Error::InvalidCodegen {
+                node_id,
+                message: "Expression cannot be used in execution flow".to_owned(),
+            })
+    }
     pub fn next(&self, node_id: Uuid, port_id: &str) -> Option<Uuid> {
         self.execution.get(&(node_id, port_id.to_owned())).copied()
     }

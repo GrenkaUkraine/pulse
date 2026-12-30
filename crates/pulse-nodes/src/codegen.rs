@@ -143,20 +143,52 @@ pub(crate) fn validate(node: &NodeDefinition, templates: &[(&str, &str)]) -> Res
     match &node.codegen {
         Codegen::Registered(spec) => {
             let groups = crate::pin_groups::identities(&node.initial_groups());
-            let lowered = pulse_codegen::registry::standard().lower(spec, &groups)?;
-            let port = require_port(node, &lowered.output, PortKind::Data, PortDirection::Output)?;
-            if port.data_type != Some(DataType::Int) {
-                return Err("Reduction output must be Integer".to_owned());
-            }
-            for id in lowered.expression.input_ids() {
-                if require_port(node, id, PortKind::Data, PortDirection::Input)?.data_type
-                    != Some(DataType::Int)
-                {
-                    return Err("Expression input must be Integer".to_owned());
+            let lowered = crate::registry::standard().lower(spec, &groups)?;
+            for (id, data_type) in lowered.expression().typed_inputs() {
+                let port = require_port(node, id, PortKind::Data, PortDirection::Input)?;
+                if port.data_type.as_ref() != Some(&port_type(data_type)?) {
+                    return Err(format!("C++ argument type mismatch for {id}"));
                 }
             }
-            execution = Vec::new();
-            template = None;
+            match &lowered {
+                pulse_codegen::registry::LoweredNode::Expression { output, expression } => {
+                    let port = require_port(node, output, PortKind::Data, PortDirection::Output)?;
+                    if port.data_type.as_ref() != Some(&port_type(expression.data_type())?) {
+                        return Err("C++ return type does not match output port".to_owned());
+                    }
+                    if node
+                        .ports
+                        .iter()
+                        .filter(|port| {
+                            port.kind == PortKind::Data && port.direction == PortDirection::Output
+                        })
+                        .count()
+                        != 1
+                    {
+                        return Err("Expression requires exactly one output".to_owned());
+                    }
+                }
+                pulse_codegen::registry::LoweredNode::Statement { entry, next, .. } => {
+                    require_port(node, entry, PortKind::Execution, PortDirection::Input)?;
+                    require_port(node, next, PortKind::Execution, PortDirection::Output)?;
+                    if node.ports.iter().any(|port| {
+                        port.kind == PortKind::Data && port.direction == PortDirection::Output
+                    }) {
+                        return Err("Void calls cannot produce data outputs".to_owned());
+                    }
+                }
+            }
+            for port in node
+                .ports
+                .iter()
+                .filter(|port| port.kind == PortKind::Execution)
+            {
+                if !matches!(&lowered,pulse_codegen::registry::LoweredNode::Statement { entry,next,.. } if port.id == *entry || port.id == *next)
+                {
+                    return Err("Unused execution port".to_owned());
+                }
+            }
+            return Ok(());
         }
         Codegen::Entry { next, .. } => {
             require_port(node, next, PortKind::Execution, PortDirection::Output)?;
@@ -325,4 +357,29 @@ fn validate_template(node: &NodeDefinition, mut source: &str, setup: bool) -> Re
         }
     }
     Ok(())
+}
+
+fn port_type(data_type: pulse_codegen::module::Type) -> Result<DataType, String> {
+    use pulse_codegen::module::Type;
+    Ok(match data_type {
+        Type::Int64 => DataType::Int,
+        Type::Boolean => DataType::Bool,
+        Type::Float => DataType::Float,
+        Type::String => DataType::String,
+        Type::Pin => DataType::Pin,
+        Type::Void | Type::Int64Array => {
+            return Err("C++ type is not a scalar data port type".to_owned());
+        }
+    })
+}
+impl Codegen {
+    pub fn registered_next(&self) -> Option<String> {
+        if let Self::Registered(spec) = self
+            && let Ok(pulse_codegen::registry::LoweredNode::Statement { next, .. }) =
+                crate::registry::standard().lower(spec, &BTreeMap::new())
+        {
+            return Some(next);
+        }
+        None
+    }
 }

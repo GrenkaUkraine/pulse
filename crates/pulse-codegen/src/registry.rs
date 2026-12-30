@@ -1,20 +1,36 @@
 use crate::{CodegenSpec, expression::Expression};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
-pub struct LoweredExpression {
-    pub output: String,
-    pub expression: Expression,
+pub enum LoweredNode {
+    Expression {
+        output: String,
+        expression: Expression,
+    },
+    Statement {
+        entry: String,
+        next: String,
+        expression: Expression,
+    },
+}
+impl LoweredNode {
+    pub fn expression(&self) -> &Expression {
+        match self {
+            Self::Expression { expression, .. } | Self::Statement { expression, .. } => expression,
+        }
+    }
 }
 pub trait Provider: Send + Sync {
     fn lower(
         &self,
+        registry: &Registry,
         config: &serde_json::Value,
         groups: &BTreeMap<String, Vec<String>>,
-    ) -> Result<LoweredExpression, String>;
+    ) -> Result<LoweredNode, String>;
 }
 #[derive(Default)]
 pub struct Registry {
     providers: HashMap<String, Box<dyn Provider>>,
+    modules: BTreeMap<String, crate::module::Module>,
 }
 impl Registry {
     pub fn register(&mut self, id: &str, provider: impl Provider + 'static) -> Result<(), String> {
@@ -24,15 +40,124 @@ impl Registry {
         self.providers.insert(id.to_owned(), Box::new(provider));
         Ok(())
     }
+    pub fn register_module(&mut self, mut module: crate::module::Module) -> Result<(), String> {
+        module.validate()?;
+        if self.modules.contains_key(&module.id) {
+            return Err(format!("Duplicate module: {}", module.id));
+        }
+        for function in module.exports.values_mut() {
+            function.module = module.id.clone();
+        }
+        self.modules.insert(module.id.clone(), module);
+        Ok(())
+    }
+    pub fn function(&self, module: &str, name: &str) -> Result<crate::module::Function, String> {
+        self.modules
+            .get(module)
+            .and_then(|module| module.exports.get(name))
+            .cloned()
+            .ok_or_else(|| format!("Unknown function: {module}.{name}"))
+    }
+    pub fn module_files(
+        &self,
+        requested: &std::collections::BTreeSet<String>,
+        backend: &str,
+    ) -> Result<crate::module::ModuleFiles, String> {
+        use std::collections::BTreeSet;
+        fn visit(
+            registry: &Registry,
+            id: &str,
+            visiting: &mut BTreeSet<String>,
+            done: &mut BTreeSet<String>,
+        ) -> Result<(), String> {
+            if done.contains(id) {
+                return Ok(());
+            }
+            if !visiting.insert(id.to_owned()) {
+                return Err(format!("Cyclic module dependency: {id}"));
+            }
+            let module = registry
+                .modules
+                .get(id)
+                .ok_or_else(|| format!("Unknown C++ module: {id}"))?;
+            for dependency in &module.dependencies {
+                visit(registry, dependency, visiting, done)?;
+            }
+            visiting.remove(id);
+            done.insert(id.to_owned());
+            Ok(())
+        }
+        let mut used = BTreeSet::new();
+        for id in requested {
+            visit(self, id, &mut BTreeSet::new(), &mut used)?;
+        }
+        let mut result = crate::module::ModuleFiles::default();
+        let mut needs_arrays = false;
+        for id in used {
+            let module = &self.modules[&id];
+            needs_arrays |= module.uses_arrays();
+            if module
+                .backend
+                .as_ref()
+                .is_some_and(|required| required != backend)
+            {
+                return Err(format!("Module {id} is unavailable for {backend}"));
+            }
+            result.headers.extend(module.headers.iter().cloned());
+            result.libraries.extend(module.libraries.iter().cloned());
+            if let Some(header) = &module.generated_header {
+                result.headers.insert(header.clone());
+                if result
+                    .files
+                    .insert(
+                        format!("include/{header}"),
+                        module.generated_header_source(),
+                    )
+                    .is_some()
+                {
+                    return Err(format!("Duplicate generated header: {header}"));
+                }
+            }
+            for (header, asset) in &module.header_files {
+                if result
+                    .files
+                    .insert(format!("include/{header}"), module.assets[asset].clone())
+                    .is_some()
+                {
+                    return Err(format!("Duplicate module header: {header}"));
+                }
+            }
+            for source in &module.sources {
+                result.files.insert(
+                    format!("src/pulse_generated/{id}/{source}"),
+                    module.assets[source].clone(),
+                );
+            }
+        }
+        if needs_arrays {
+            result.headers.insert("pulse/array.h".to_owned());
+            if result
+                .files
+                .insert(
+                    "include/pulse/array.h".to_owned(),
+                    crate::module::ARRAY_HEADER.to_owned(),
+                )
+                .is_some()
+            {
+                return Err("Reserved module header: pulse/array.h".to_owned());
+            }
+        }
+        Ok(result)
+    }
     pub fn lower(
         &self,
         spec: &CodegenSpec,
         groups: &BTreeMap<String, Vec<String>>,
-    ) -> Result<LoweredExpression, String> {
+    ) -> Result<LoweredNode, String> {
         self.providers
             .get(&spec.provider)
             .ok_or_else(|| format!("Unknown codegen provider: {}", spec.provider))?
-            .lower(&spec.config, groups)
+            .lower(self, &spec.config, groups)
     }
 }
 pub struct ReduceProvider;
@@ -51,9 +176,10 @@ struct GroupInput {
 impl Provider for ReduceProvider {
     fn lower(
         &self,
+        _registry: &Registry,
         config: &serde_json::Value,
         groups: &BTreeMap<String, Vec<String>>,
-    ) -> Result<LoweredExpression, String> {
+    ) -> Result<LoweredNode, String> {
         let config: ReduceConfig =
             serde_json::from_value(config.clone()).map_err(|error| error.to_string())?;
         if config.operation != "add" {
@@ -72,19 +198,23 @@ impl Provider for ReduceProvider {
         let expression = inputs.fold(Expression::Input(first.clone()), |left, right| {
             Expression::Add(Box::new(left), Box::new(Expression::Input(right.clone())))
         });
-        Ok(LoweredExpression {
+        Ok(LoweredNode::Expression {
             output: config.output,
             expression,
         })
     }
 }
+pub fn create_standard() -> Registry {
+    let mut registry = Registry::default();
+    registry
+        .register("pulse.reduce", ReduceProvider)
+        .expect("unique built-in provider");
+    registry
+        .register("pulse.call", crate::call::CallProvider)
+        .expect("unique built-in provider");
+    registry
+}
 pub fn standard() -> &'static Registry {
     static REGISTRY: std::sync::OnceLock<Registry> = std::sync::OnceLock::new();
-    REGISTRY.get_or_init(|| {
-        let mut registry = Registry::default();
-        registry
-            .register("pulse.reduce", ReduceProvider)
-            .expect("unique built-in provider");
-        registry
-    })
+    REGISTRY.get_or_init(create_standard)
 }

@@ -1,0 +1,20 @@
+{
+  "id": "pulse.signal",
+  "sources": [
+    "signal.cpp"
+  ],
+  "generatedHeader": "pulse/signal.h",
+  "exports": {
+    "median": {
+      "symbol": "pulse::median",
+      "parameters": [
+        {
+          "name": "values",
+          "type": "int64_array"
+        }
+      ],
+      "returns": "int64",
+      "effects": "pure"
+    }
+  }
+}

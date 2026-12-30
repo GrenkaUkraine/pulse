@@ -1,4 +1,6 @@
+pub mod call;
 pub mod expression;
+pub mod module;
 pub mod registry;
 
 use serde::Deserialize;

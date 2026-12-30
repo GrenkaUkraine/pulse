@@ -10,14 +10,31 @@ enum Step {
     Close(usize),
 }
 
+pub struct GeneratedProject {
+    pub source: String,
+    pub files: std::collections::BTreeMap<String, String>,
+    pub libraries: Vec<String>,
+}
+
+pub fn generate_project(graph: &Graph) -> Result<GeneratedProject, Error> {
+    generate_project_with_registry(graph, pulse_nodes::registry::standard())
+}
+
 pub fn generate(graph: &Graph) -> Result<String, Error> {
-    generate_with_registry(graph, pulse_codegen::registry::standard())
+    generate_with_registry(graph, pulse_nodes::registry::standard())
 }
 
 pub fn generate_with_registry(
     graph: &Graph,
     registry: &pulse_codegen::registry::Registry,
 ) -> Result<String, Error> {
+    Ok(generate_project_with_registry(graph, registry)?.source)
+}
+
+pub fn generate_project_with_registry(
+    graph: &Graph,
+    registry: &pulse_codegen::registry::Registry,
+) -> Result<GeneratedProject, Error> {
     let validated = validation::validate(graph)?;
     let board = graph.project().board().unwrap();
     if board.target.backend != "arduino" {
@@ -25,7 +42,25 @@ pub fn generate_with_registry(
     }
     let mut context = Context::new(graph, board, &validated.nodes, registry)?;
     context.prepare()?;
-    let mut source = String::from("#include <Arduino.h>\n#include <stdint.h>\n\n");
+    let modules = registry
+        .module_files(&context.used_modules, &board.target.backend)
+        .map_err(|message| Error::InvalidCodegen {
+            node_id: context
+                .definitions
+                .keys()
+                .next()
+                .copied()
+                .unwrap_or(graph.id()),
+            message,
+        })?;
+    let mut headers =
+        std::collections::BTreeSet::from(["Arduino.h".to_owned(), "stdint.h".to_owned()]);
+    headers.extend(modules.headers);
+    let mut source = headers
+        .into_iter()
+        .map(|header| format!("#include <{header}>\n"))
+        .collect::<String>();
+    source.push('\n');
     for variable in graph.variables() {
         let (cpp_type, initial) = match variable.initial_value() {
             pulse_core::value::Value::Bool(value) => ("bool", value.to_string()),
@@ -81,7 +116,11 @@ pub fn generate_with_registry(
     source.push_str("}\n\nvoid loop() {\n");
     source.push_str(&chain(&context, validated.loop_entry)?);
     source.push_str("}\n");
-    Ok(source)
+    Ok(GeneratedProject {
+        source,
+        files: modules.files,
+        libraries: modules.libraries.into_iter().collect(),
+    })
 }
 
 fn chain(context: &Context<'_>, root: Option<Uuid>) -> Result<String, Error> {
@@ -131,7 +170,14 @@ fn chain(context: &Context<'_>, root: Option<Uuid>) -> Result<String, Error> {
                         stack.push(Step::Node(next, indent + 1));
                     }
                 }
-                Codegen::Expression { .. } | Codegen::Registered(_) => {
+                Codegen::Registered(_) => {
+                    let (body, next) = context.registered_statement(id)?;
+                    line(&mut source, indent, body);
+                    if let Some(next) = context.next(id, next) {
+                        stack.push(Step::Node(next, indent));
+                    }
+                }
+                Codegen::Expression { .. } => {
                     return Err(Error::InvalidCodegen {
                         node_id: id,
                         message: "expression cannot appear in an execution chain".to_owned(),
@@ -193,7 +239,12 @@ fn merged_chain(context: &Context<'_>, flow: &ControlFlow) -> Result<String, Err
                 );
                 line(&mut source, 2, "}");
             }
-            Codegen::Expression { .. } | Codegen::Registered(_) => {
+            Codegen::Registered(_) => {
+                let (body, next) = context.registered_statement(*id)?;
+                line(&mut source, 2, body);
+                jump(&mut source, 2, context.next(*id, next), &labels);
+            }
+            Codegen::Expression { .. } => {
                 return Err(Error::InvalidCodegen {
                     node_id: *id,
                     message: "expression cannot appear in an execution chain".to_owned(),

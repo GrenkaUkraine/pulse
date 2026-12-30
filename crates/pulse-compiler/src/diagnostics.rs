@@ -14,7 +14,7 @@ pub fn check(graph: &Graph) -> Vec<Error> {
         graph,
         board,
         &validated.nodes,
-        pulse_codegen::registry::standard(),
+        pulse_nodes::registry::standard(),
     ) {
         Ok(mut context) => context.prepare_diagnostics(),
         Err(error) => vec![error],

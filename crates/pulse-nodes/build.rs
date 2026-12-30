@@ -24,6 +24,9 @@ fn main() {
     for (name, directory, extension) in [
         ("NODE_FILES", "nodes", ".json"),
         ("TEMPLATE_FILES", "templates", ".cpp.tpl"),
+        ("MODULE_FILES", "modules", ".json"),
+        ("MODULE_ASSETS", "modules", ".cpp"),
+        ("MODULE_HEADER_FILES", "modules", ".h"),
     ] {
         source.push_str(&format!("pub(crate) const {name}: &[(&str, &str)] = &[\n"));
         for path in &files {

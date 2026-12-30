@@ -41,10 +41,19 @@
     }
   ],
   "codegen": {
-    "behavior": "statement",
-    "entry": "exec_in",
-    "next": "exec_out",
-    "template": "templates/arduino/digital-write.cpp.tpl"
+    "use": "pulse.call",
+    "config": {
+      "module": "pulse.arduino",
+      "function": "digitalWrite",
+      "arguments": [
+        "pin",
+        "value"
+      ],
+      "execution": {
+        "entry": "exec_in",
+        "next": "exec_out"
+      }
+    }
   },
   "requirements": {
     "backends": [

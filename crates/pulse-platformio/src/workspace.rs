@@ -12,8 +12,8 @@ pub(crate) fn generate(task: &Task, graph: &Graph, project_path: &Path) -> Resul
         .board()
         .ok_or_else(|| "Project board is unavailable".to_owned())?;
     let target = &board.target.platformio;
-    let source =
-        pulse_compiler::generate(graph).map_err(|error| format!("Cannot generate C++: {error}"))?;
+    let generated = pulse_compiler::generate_project(graph)
+        .map_err(|error| format!("Cannot generate C++: {error}"))?;
     let root = project_path
         .parent()
         .ok_or_else(|| "Project folder is unavailable".to_owned())?
@@ -30,12 +30,17 @@ framework = {}
 ",
         target.platform, target.board, target.framework
     );
-    if !target.libraries.is_empty() {
+    let libraries: std::collections::BTreeSet<_> = target
+        .libraries
+        .iter()
+        .chain(&generated.libraries)
+        .collect();
+    if !libraries.is_empty() {
         config.push_str(
             "lib_deps =
 ",
         );
-        for library in &target.libraries {
+        for library in libraries {
             config.push_str(&format!(
                 "    {library}
 "
@@ -46,8 +51,82 @@ framework = {}
     fs::create_dir_all(root.join("src")).map_err(|error| error.to_string())?;
     fs::write(root.join("platformio.ini"), config)
         .map_err(|error| format!("Cannot write platformio.ini: {error}"))?;
-    fs::write(root.join("src/main.cpp"), source)
+    fs::write(root.join("src/main.cpp"), generated.source)
         .map_err(|error| format!("Cannot write main.cpp: {error}"))?;
+    export_module_files(&root, &generated.files)?;
     task.log(format!("Workspace: {}", root.display()));
     Ok(root)
+}
+
+fn managed_module_path(root: &Path, relative: &str) -> Result<PathBuf, String> {
+    use std::path::Component;
+    if !(relative.starts_with("include/pulse/") || relative.starts_with("src/pulse_generated/"))
+        || relative.contains(['\\', '\n', '\r'])
+        || Path::new(relative)
+            .components()
+            .any(|part| !matches!(part, Component::Normal(_)))
+    {
+        return Err("Invalid generated module path".to_owned());
+    }
+    let canonical_root = fs::canonicalize(root).map_err(|error| error.to_string())?;
+    let path = root.join(relative);
+    let mut parent = path.parent();
+    while let Some(directory) = parent {
+        if directory.exists() {
+            let canonical = fs::canonicalize(directory).map_err(|error| error.to_string())?;
+            if !canonical.starts_with(&canonical_root) {
+                return Err("Generated module path escapes the build workspace".to_owned());
+            }
+            break;
+        }
+        parent = directory.parent();
+    }
+    if path.exists()
+        && !fs::canonicalize(&path)
+            .map_err(|error| error.to_string())?
+            .starts_with(&canonical_root)
+    {
+        return Err("Generated module file escapes the build workspace".to_owned());
+    }
+    Ok(path)
+}
+fn export_module_files(
+    root: &Path,
+    files: &std::collections::BTreeMap<String, String>,
+) -> Result<(), String> {
+    let manifest = root.join(".pulse-generated-files");
+    let old = match fs::read_to_string(&manifest) {
+        Ok(data) => data,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error.to_string()),
+    };
+    let paths = files
+        .iter()
+        .map(|(name, content)| Ok((managed_module_path(root, name)?, content)))
+        .collect::<Result<Vec<_>, String>>()?;
+    let obsolete = old
+        .lines()
+        .filter(|name| !files.contains_key(*name))
+        .map(|name| managed_module_path(root, name))
+        .collect::<Result<Vec<_>, _>>()?;
+    for path in obsolete {
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    for (path, content) in paths {
+        fs::create_dir_all(path.parent().expect("module parent"))
+            .map_err(|error| error.to_string())?;
+        fs::write(path, content).map_err(|error| error.to_string())?;
+    }
+    fs::write(
+        manifest,
+        files
+            .keys()
+            .map(|name| format!("{name}\n"))
+            .collect::<String>(),
+    )
+    .map_err(|error| error.to_string())
 }

@@ -49,6 +49,9 @@ impl ControlFlow {
                 Some(Codegen::Entry { next, .. } | Codegen::Statement { next, .. }) => {
                     !connected(next)
                 }
+                Some(codegen @ Codegen::Registered(_)) => codegen
+                    .registered_next()
+                    .is_none_or(|next| !connected(&next)),
                 Some(Codegen::Branch { branches, .. }) => {
                     !connected(&branches.when_true) || !connected(&branches.when_false)
                 }
