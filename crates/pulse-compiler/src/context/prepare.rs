@@ -1,9 +1,6 @@
-use super::{Context, Expression};
+use super::{Context, Expression, core_value};
 use crate::error::Error;
-use pulse_codegen::{
-    expression::{Constant, Reference},
-    model::LoweredNode,
-};
+use pulse_codegen::{expression::Reference, model::LoweredNode};
 use pulse_core::value::Value;
 use std::collections::BTreeSet;
 use uuid::Uuid;
@@ -108,14 +105,5 @@ impl Context<'_> {
             }
         }
         Ok(())
-    }
-}
-
-fn core_value(value: Constant) -> Value {
-    match value {
-        Constant::Boolean(value) => Value::Bool(value),
-        Constant::Integer(value) => Value::Int(value),
-        Constant::Float(value) => Value::Float(value),
-        Constant::String(value) => Value::String(value),
     }
 }

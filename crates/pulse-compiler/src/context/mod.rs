@@ -3,13 +3,31 @@ mod prepare;
 mod render;
 
 use crate::error::Error;
-use pulse_codegen::{model::LoweredNode, operation::Helper};
+use pulse_codegen::{expression::Constant, model::LoweredNode, operation::Helper};
 use pulse_core::{board::BoardDefinition, graph::Graph, value::Value};
 use pulse_nodes::definition::NodeDefinition;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use uuid::Uuid;
 
-pub(crate) use pulse_codegen::expression::string_literal;
+pub(crate) fn constant_or_pin(value: Value) -> Result<Constant, String> {
+    match value {
+        Value::Bool(value) => Ok(Constant::Boolean(value)),
+        Value::Int(value) => Ok(Constant::Integer(value)),
+        Value::Float(value) => Ok(Constant::Float(value)),
+        Value::String(value) => Ok(Constant::String(value)),
+        Value::Pin(id) => Err(id),
+    }
+}
+
+fn core_value(value: Constant) -> Value {
+    match value {
+        Constant::Boolean(value) => Value::Bool(value),
+        Constant::Integer(value) => Value::Int(value),
+        Constant::Float(value) => Value::Float(value),
+        Constant::String(value) => Value::String(value),
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Expression {
     pub code: String,

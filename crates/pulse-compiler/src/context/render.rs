@@ -1,4 +1,4 @@
-use super::{Context, Expression, string_literal};
+use super::{Context, Expression, constant_or_pin, core_value};
 use crate::error::Error;
 use pulse_codegen::{
     expression::{Constant, ProjectValue, Reference, Rendered},
@@ -58,7 +58,7 @@ impl Context<'_> {
                 .map_err(|error| error.to_string())?;
                 Ok(Rendered {
                     code: result.code,
-                    constant: result.value.and_then(constant),
+                    constant: result.value.and_then(|value| constant_or_pin(value).ok()),
                     helpers: BTreeSet::new(),
                 })
             })
@@ -114,18 +114,11 @@ impl Context<'_> {
                 .find(|port| port.id == port_id)
                 .and_then(|port| port.range.as_ref())
         {
-            let literal = |value| {
-                if value == i64::MIN {
-                    "(-9223372036854775807LL - 1LL)".to_owned()
-                } else {
-                    format!("{value}LL")
-                }
-            };
             expression.code = format!(
                 "pulse_clamp_int({}, {}, {})",
                 expression.code,
-                literal(range.min),
-                literal(range.max)
+                Constant::Integer(range.min).code(),
+                Constant::Integer(range.max).code()
             );
         }
         Ok(expression)
@@ -139,35 +132,20 @@ impl Context<'_> {
                 node_id,
                 port_id: port_id.to_owned(),
             })?;
-        let code = match value {
-            Value::Bool(value) => value.to_string(),
-            Value::Int(i64::MIN) => "(-9223372036854775807LL - 1LL)".to_owned(),
-            Value::Int(value) => format!("{value}LL"),
-            Value::Pin(id) => self
-                .board
-                .pin(id)
-                .map(|pin| pin.code.clone())
-                .ok_or_else(|| Error::InvalidPin {
+        let (code, value) = match constant_or_pin(value.clone()) {
+            Ok(constant) => (constant.code(), core_value(constant)),
+            Err(id) => {
+                let pin = self.board.pin(&id).ok_or_else(|| Error::InvalidPin {
                     node_id,
                     port_id: port_id.to_owned(),
                     pin: id.clone(),
-                })?,
-            Value::String(value) => string_literal(value),
-            Value::Float(value) => format!("{value:.17e}"),
+                })?;
+                (pin.code.clone(), Value::Pin(id))
+            }
         };
         Ok(Expression {
             code,
-            value: Some(value.clone()),
+            value: Some(value),
         })
     }
-}
-
-fn constant(value: Value) -> Option<Constant> {
-    Some(match value {
-        Value::Bool(value) => Constant::Boolean(value),
-        Value::Int(value) => Constant::Integer(value),
-        Value::Float(value) => Constant::Float(value),
-        Value::String(value) => Constant::String(value),
-        Value::Pin(_) => return None,
-    })
 }

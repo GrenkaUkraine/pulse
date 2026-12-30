@@ -2,7 +2,11 @@ use super::{
     GeneratedProject,
     execution::{chain, line},
 };
-use crate::{context::Context, error::Error, validation};
+use crate::{
+    context::{Context, constant_or_pin},
+    error::Error,
+    validation,
+};
 use pulse_core::{graph::Graph, project::PinMode};
 
 pub fn generate_project_with_registry(
@@ -36,18 +40,10 @@ pub fn generate_project_with_registry(
         .collect::<String>();
     source.push('\n');
     for variable in graph.variables() {
-        let (cpp_type, initial) = match variable.initial_value() {
-            pulse_core::value::Value::Bool(value) => ("bool", value.to_string()),
-            pulse_core::value::Value::Int(i64::MIN) => {
-                ("int64_t", "(-9223372036854775807LL - 1LL)".to_owned())
-            }
-            pulse_core::value::Value::Int(value) => ("int64_t", format!("{value}LL")),
-            pulse_core::value::Value::Float(value) => ("double", format!("{value:.17e}")),
-            pulse_core::value::Value::String(value) => {
-                ("String", crate::context::string_literal(value))
-            }
-            pulse_core::value::Value::Pin(_) => unreachable!("variables do not support board pins"),
-        };
+        let constant = constant_or_pin(variable.initial_value().clone())
+            .expect("variables do not support board pins");
+        let cpp_type = constant.data_type().cpp();
+        let initial = constant.code();
         source.push_str(&format!(
             "static {cpp_type} {} = {initial};\n",
             context.variable_names[&variable.id()]
