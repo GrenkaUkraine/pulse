@@ -6,10 +6,15 @@ use self::{
     flow::{find_entry, validate_data_order, visit_nodes},
     nodes::validate_node,
 };
-use crate::{control_flow::ControlFlow, error::Error};
+use crate::{
+    Registry,
+    analysis::{Analysis, Connections, NodeModels},
+    control_flow::ControlFlow,
+    error::Error,
+};
 use pulse_codegen::model::EntryTarget;
-use pulse_core::{connection::Connection, graph::Graph, port::PortKind};
-use std::collections::{HashMap, HashSet};
+use pulse_core::{graph::Graph, port::PortKind};
+use std::collections::BTreeMap;
 use uuid::Uuid;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -24,15 +29,26 @@ pub fn validate(graph: &Graph) -> Result<ValidationResult, Error> {
 }
 
 pub fn inspect(graph: &Graph) -> Result<ValidationResult, Vec<Error>> {
+    let analysis = analyze(graph, pulse_nodes::registry::standard())?;
+    Ok(ValidationResult {
+        setup: analysis.setup_flow.map(|flow| flow.root),
+        loop_entry: analysis.loop_flow.map(|flow| flow.root),
+        nodes: analysis.definitions.into_keys().collect(),
+    })
+}
+
+pub(crate) fn analyze<'a>(
+    graph: &'a Graph,
+    registry: &Registry,
+) -> Result<Analysis<'a>, Vec<Error>> {
     let board = graph
         .project()
         .board()
         .ok_or_else(|| vec![Error::UnknownBoard(graph.project().board_id().to_owned())])?;
-    let mut nodes: Vec<_> = graph.nodes().collect();
-    nodes.sort_by_key(|node| node.id());
+    let models = NodeModels::new(graph, registry);
     let mut errors = Vec::new();
     let mut roots = Vec::new();
-    let mut entry = |target| match find_entry(&nodes, target) {
+    let mut entry = |target| match find_entry(&models.lowered, target) {
         Ok(id) => {
             roots.extend(id);
             id
@@ -47,42 +63,49 @@ pub fn inspect(graph: &Graph) -> Result<ValidationResult, Vec<Error>> {
     };
     let setup = entry(EntryTarget::Setup);
     let loop_entry = entry(EntryTarget::Loop);
-    let mut execution = HashMap::<Uuid, Vec<&Connection>>::new();
-    let mut data = HashMap::<Uuid, Vec<&Connection>>::new();
-    let mut connected_inputs = HashSet::new();
-    for connection in graph.connections() {
-        let source = graph.get_node(connection.from_node()).unwrap();
-        let port = source.get_port(connection.from_port()).unwrap();
-        match port.kind() {
-            PortKind::Execution => {
-                execution.entry(source.id()).or_default().push(connection);
-            }
-            PortKind::Data => {
-                data.entry(connection.to_node())
-                    .or_default()
-                    .push(connection);
-                connected_inputs.insert((connection.to_node(), connection.to_port()));
-            }
-        }
-    }
-    let (execution_nodes, execution_errors) = visit_nodes(roots, &execution, PortKind::Execution);
+    let connections = Connections::new(graph);
+    let (execution_nodes, execution_errors) =
+        visit_nodes(roots, &connections.execution, PortKind::Execution);
     errors.extend(execution_errors);
     let mut execution_ids: Vec<_> = execution_nodes.into_iter().collect();
     execution_ids.sort();
-    let (reachable, data_errors) =
-        visit_nodes(execution_ids.iter().copied(), &data, PortKind::Data);
+    let (reachable, data_errors) = visit_nodes(
+        execution_ids.iter().copied(),
+        &connections.data,
+        PortKind::Data,
+    );
     errors.extend(data_errors);
     let mut reachable_ids: Vec<_> = reachable.into_iter().collect();
     reachable_ids.sort();
-    for id in &reachable_ids {
-        let node = graph.get_node(*id).unwrap();
-        errors.extend(validate_node(graph, node, board, &connected_inputs));
+    let mut definitions = BTreeMap::new();
+    for id in reachable_ids {
+        let node = graph.get_node(id).unwrap();
+        match models.resolve(node) {
+            Ok(definition) => {
+                errors.extend(validate_node(
+                    graph,
+                    node,
+                    board,
+                    &definition,
+                    &connections,
+                    &models,
+                ));
+                definitions.insert(id, definition);
+            }
+            Err(error) => errors.push(error),
+        }
     }
-    let setup_flow = setup.and_then(|root| ControlFlow::new(graph, root));
-    let loop_flow = loop_entry.and_then(|root| ControlFlow::new(graph, root));
+    let flow = |root| ControlFlow::new(root, &connections.execution, &models.lowered);
+    let setup_flow = setup.and_then(flow);
+    let loop_flow = loop_entry.and_then(flow);
     if let Some(flow) = &setup_flow {
         for id in &flow.nodes {
-            errors.extend(validate_data_order(graph, *id, &flow.before[id], &data));
+            errors.extend(validate_data_order(
+                graph,
+                *id,
+                &flow.before[id],
+                &connections.data,
+            ));
         }
     }
     if let Some(flow) = &loop_flow {
@@ -91,7 +114,12 @@ pub fn inspect(graph: &Graph) -> Result<ValidationResult, Vec<Error>> {
             if let Some(setup) = &setup_flow {
                 available.extend(&setup.completed);
             }
-            errors.extend(validate_data_order(graph, *id, &available, &data));
+            errors.extend(validate_data_order(
+                graph,
+                *id,
+                &available,
+                &connections.data,
+            ));
         }
     }
     let mut unique = Vec::new();
@@ -103,9 +131,16 @@ pub fn inspect(graph: &Graph) -> Result<ValidationResult, Vec<Error>> {
     if !unique.is_empty() {
         return Err(unique);
     }
-    Ok(ValidationResult {
-        setup,
-        loop_entry,
-        nodes: reachable_ids,
+    let lowered = models
+        .into_reachable(&definitions)
+        .map_err(|error| vec![error])?;
+    Ok(Analysis {
+        graph,
+        board,
+        definitions,
+        lowered,
+        connections,
+        setup_flow,
+        loop_flow,
     })
 }

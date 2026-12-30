@@ -1,36 +1,24 @@
 use super::pins::validate_pins;
-use crate::error::Error;
+use crate::{
+    analysis::{Connections, NodeModels},
+    error::Error,
+};
 use pulse_core::{
     board::BoardDefinition,
     graph::Graph,
     node::Node,
     port::{PortDirection, PortKind},
 };
-use pulse_nodes::catalog;
-use std::collections::HashSet;
-use uuid::Uuid;
+use pulse_nodes::definition::NodeDefinition;
 
 pub(super) fn validate_node(
     graph: &Graph,
     node: &Node,
     board: &BoardDefinition,
-    connected_inputs: &HashSet<(Uuid, &str)>,
+    definition: &NodeDefinition,
+    connections: &Connections<'_>,
+    models: &NodeModels<'_>,
 ) -> Vec<Error> {
-    let Some(definition) = catalog::find(node.node_type()) else {
-        return vec![Error::UnknownNodeType {
-            node_id: node.id(),
-            node_type: node.node_type().to_owned(),
-        }];
-    };
-    let definition = match definition.resolve(node.pin_groups()) {
-        Ok(definition) => definition,
-        Err(message) => {
-            return vec![Error::InvalidCodegen {
-                node_id: node.id(),
-                message,
-            }];
-        }
-    };
     if !node.enabled() {
         return vec![Error::DisabledNode(node.id())];
     }
@@ -62,7 +50,9 @@ pub(super) fn validate_node(
         if port.kind == PortKind::Data
             && !node.values().contains_key(&port.id)
             && ((port.direction == PortDirection::Input
-                && !connected_inputs.contains(&(node.id(), port.id.as_str())))
+                && !connections
+                    .inputs
+                    .contains_key(&(node.id(), port.id.as_str())))
                 || (port.direction == PortDirection::Output && port.default_value.is_some()))
         {
             errors.push(Error::MissingValue {
@@ -71,7 +61,14 @@ pub(super) fn validate_node(
             });
         }
     }
-    errors.extend(validate_pins(graph, node, board, &definition));
+    errors.extend(validate_pins(
+        graph,
+        node,
+        board,
+        definition,
+        connections,
+        models,
+    ));
     let mut ports: Vec<_> = node.ports().collect();
     ports.sort_by_key(|port| port.id());
     for port in ports {

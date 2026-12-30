@@ -13,12 +13,10 @@ pub fn generate_project_with_registry(
     graph: &Graph,
     registry: &pulse_codegen::registry::Registry,
 ) -> Result<GeneratedProject, Error> {
-    let validated = validation::validate(graph)?;
-    let board = graph.project().board().unwrap();
-    if board.target.backend != "arduino" {
-        return Err(Error::UnsupportedBackend(board.target.backend.clone()));
-    }
-    let mut context = Context::new(graph, board, &validated.nodes, registry)?;
+    let analysis = validation::analyze(graph, registry)
+        .map_err(|errors| errors.into_iter().next().expect("non-empty error report"))?;
+    let mut context = Context::new(analysis)?;
+    let board = context.board;
     context.prepare()?;
     let modules = registry
         .module_files(&context.used_modules, &board.target.backend)
@@ -75,10 +73,10 @@ pub fn generate_project_with_registry(
             line(&mut source, 1, statement);
         }
     }
-    source.push_str(&chain(&context, validated.setup)?);
+    source.push_str(&chain(&context, context.setup_flow.as_ref())?);
     source.push_str("}\n\nvoid loop() {\n");
     local_declarations(&mut source, &context.loop_declarations);
-    source.push_str(&chain(&context, validated.loop_entry)?);
+    source.push_str(&chain(&context, context.loop_flow.as_ref())?);
     source.push_str("}\n");
     Ok(GeneratedProject {
         source,

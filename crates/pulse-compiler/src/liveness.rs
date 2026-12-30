@@ -1,3 +1,4 @@
+use crate::analysis::{Inputs, Output};
 use pulse_codegen::{
     expression::{Expression, Reference},
     model::{LoweredNode, Statement},
@@ -5,9 +6,6 @@ use pulse_codegen::{
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use uuid::Uuid;
-
-type Output = (Uuid, String);
-type Inputs = HashMap<Output, Output>;
 
 pub(crate) fn prune(models: &mut BTreeMap<Uuid, LoweredNode>, inputs: &Inputs, order: &[Uuid]) {
     let mut effectful = HashSet::new();

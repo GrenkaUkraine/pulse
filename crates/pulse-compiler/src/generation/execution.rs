@@ -15,14 +15,13 @@ enum Step {
     Close(usize),
 }
 
-pub(super) fn chain(context: &Context<'_>, root: Option<Uuid>) -> Result<String, Error> {
-    let Some(root) = root else {
+pub(super) fn chain(context: &Context<'_>, flow: Option<&ControlFlow>) -> Result<String, Error> {
+    let Some(flow) = flow else {
         return Ok(String::new());
     };
-    let flow = ControlFlow::new(context.graph, root).expect("validated execution flow");
-    match StructuredFlow::new(context, &flow)? {
+    match StructuredFlow::new(context, flow)? {
         Some(plan) => structured_chain(context, &plan),
-        None => merged_chain(context, &flow),
+        None => merged_chain(context, flow),
     }
 }
 
@@ -85,7 +84,7 @@ fn merged_chain(context: &Context<'_>, flow: &ControlFlow) -> Result<String, Err
         .map(|(index, id)| (*id, format!("pulse_step_{index}")))
         .collect();
     let mut source = String::new();
-    jump(&mut source, 1, flow.nodes.first().copied(), &labels);
+    jump(&mut source, 1, Some(flow.root), &labels);
     for id in &flow.nodes {
         line(&mut source, 1, &format!("{}: {{", labels[id]));
         match &context.lowered[id] {

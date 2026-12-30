@@ -1,3 +1,4 @@
+mod analysis;
 mod context;
 mod control_flow;
 pub mod diagnostics;

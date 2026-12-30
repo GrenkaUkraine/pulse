@@ -118,12 +118,21 @@ impl NodeDefinition {
         &self,
         groups: &pulse_core::pin_group::PinGroups,
     ) -> Result<pulse_codegen::model::LoweredNode, String> {
+        self.lower_with_registry(groups, crate::registry::standard())
+    }
+    pub fn lower_with_registry(
+        &self,
+        groups: &pulse_core::pin_group::PinGroups,
+        registry: &pulse_codegen::registry::Registry,
+    ) -> Result<pulse_codegen::model::LoweredNode, String> {
+        let initial;
         let groups = if groups.is_empty() {
-            self.initial_groups()
+            initial = self.initial_groups();
+            &initial
         } else {
-            groups.clone()
+            groups
         };
-        crate::registry::standard().lower(&self.codegen, &crate::pin_groups::identities(&groups))
+        registry.lower(&self.codegen, &crate::pin_groups::identities(groups))
     }
     pub fn instantiate(self, position: NodePosition) -> Result<Node, Error> {
         let groups = self.initial_groups();

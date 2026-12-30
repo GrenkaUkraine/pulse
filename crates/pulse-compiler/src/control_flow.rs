@@ -1,30 +1,25 @@
-use pulse_core::{graph::Graph, port::PortKind};
-use pulse_nodes::catalog;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use pulse_codegen::model::LoweredNode;
+use pulse_core::connection::Connection;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use uuid::Uuid;
 
 pub(crate) struct ControlFlow {
+    pub root: Uuid,
     pub nodes: Vec<Uuid>,
     pub before: HashMap<Uuid, HashSet<Uuid>>,
     pub completed: HashSet<Uuid>,
 }
 
 impl ControlFlow {
-    pub fn new(graph: &Graph, root: Uuid) -> Option<Self> {
-        let mut edges = HashMap::<Uuid, Vec<(String, Uuid)>>::new();
-        for edge in graph.connections() {
-            if graph
-                .get_node(edge.from_node())?
-                .get_port(edge.from_port())?
-                .kind()
-                == &PortKind::Execution
-            {
-                edges
-                    .entry(edge.from_node())
-                    .or_default()
-                    .push((edge.from_port().to_owned(), edge.to_node()));
-            }
-        }
+    pub fn contains(&self, id: &Uuid) -> bool {
+        self.before.contains_key(id)
+    }
+
+    pub fn new(
+        root: Uuid,
+        edges: &HashMap<Uuid, Vec<&Connection>>,
+        models: &BTreeMap<Uuid, LoweredNode>,
+    ) -> Option<Self> {
         let mut reachable = HashSet::new();
         let mut pending = vec![root];
         while let Some(id) = pending.pop() {
@@ -32,24 +27,21 @@ impl ControlFlow {
                 continue;
             }
             if let Some(edges) = edges.get(&id) {
-                pending.extend(edges.iter().map(|(_, next)| *next));
+                pending.extend(edges.iter().map(|edge| edge.to_node()));
             }
         }
         let mut parents = HashMap::<Uuid, Vec<Uuid>>::new();
         let mut exits = Vec::new();
         for id in &reachable {
             let outgoing = edges.get(id).map_or(&[][..], Vec::as_slice);
-            for (_, next) in outgoing {
-                parents.entry(*next).or_default().push(*id);
+            for edge in outgoing {
+                parents.entry(edge.to_node()).or_default().push(*id);
             }
-            let node = graph.get_node(*id)?;
-            let definition = catalog::find(node.node_type())?;
-            let model = definition.lower(node.pin_groups()).ok()?;
-            let exits_here = model
-                .execution_outputs()
-                .iter()
-                .any(|port| !outgoing.iter().any(|(name, _)| name == port))
-                || model.execution_outputs().is_empty();
+            let outputs = models.get(id)?.execution_outputs();
+            let exits_here = outputs.is_empty()
+                || outputs
+                    .iter()
+                    .any(|port| !outgoing.iter().any(|edge| edge.from_port() == *port));
             if exits_here {
                 exits.push(*id);
             }
@@ -78,11 +70,12 @@ impl ControlFlow {
             after.insert(id, guaranteed);
             nodes.push(id);
             if let Some(edges) = edges.get(&id) {
-                for (_, next) in edges {
-                    let count = remaining.get_mut(next)?;
+                for edge in edges {
+                    let next = edge.to_node();
+                    let count = remaining.get_mut(&next)?;
                     *count -= 1;
                     if *count == 0 {
-                        ready.insert(*next);
+                        ready.insert(next);
                     }
                 }
             }
@@ -97,6 +90,7 @@ impl ControlFlow {
             completed.retain(|source| after[id].contains(source));
         }
         Some(Self {
+            root,
             nodes,
             before,
             completed,

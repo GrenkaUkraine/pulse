@@ -1,87 +1,54 @@
 use super::{Context, Expression};
-use crate::error::Error;
+use crate::{analysis::Analysis, error::Error};
 use pulse_codegen::{
     model::{LoweredNode, Statement},
     module::Type,
 };
-use pulse_core::{board::BoardDefinition, graph::Graph, port::PortKind};
-use pulse_nodes::catalog;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use pulse_core::port::PortKind;
+use std::collections::{BTreeSet, HashMap};
 use uuid::Uuid;
 
 impl<'a> Context<'a> {
-    pub fn new(
-        graph: &'a Graph,
-        board: &'a BoardDefinition,
-        nodes: &[Uuid],
-        registry: &'a pulse_codegen::registry::Registry,
-    ) -> Result<Self, Error> {
-        let mut definitions = BTreeMap::new();
-        let mut lowered = BTreeMap::new();
-        for id in nodes {
-            let node = graph.get_node(*id).unwrap();
-            let definition = catalog::find(node.node_type())
-                .unwrap()
-                .resolve(node.pin_groups())
-                .map_err(|message| Error::InvalidCodegen {
-                    node_id: *id,
-                    message,
-                })?;
-            let groups = if node.pin_groups().is_empty() {
-                definition.initial_groups()
-            } else {
-                node.pin_groups().clone()
-            };
-            let model = registry
-                .lower(
-                    &definition.codegen,
-                    &pulse_nodes::pin_groups::identities(&groups),
-                )
-                .map_err(|message| Error::InvalidCodegen {
-                    node_id: *id,
-                    message,
-                })?;
-            definitions.insert(*id, definition);
-            lowered.insert(*id, model);
+    pub fn new(analysis: Analysis<'a>) -> Result<Self, Error> {
+        let Analysis {
+            graph,
+            board,
+            definitions,
+            mut lowered,
+            connections,
+            setup_flow,
+            loop_flow,
+        } = analysis;
+        if board.target.backend != "arduino" {
+            return Err(Error::UnsupportedBackend(board.target.backend.clone()));
         }
         let mut inputs = HashMap::new();
         let mut execution = HashMap::new();
-        let mut dependencies: HashMap<_, usize> = nodes.iter().map(|id| (*id, 0)).collect();
+        let mut dependencies: HashMap<_, usize> = definitions.keys().map(|id| (*id, 0)).collect();
         let mut consumers = HashMap::<Uuid, Vec<Uuid>>::new();
-        for edge in graph.connections() {
-            if !definitions.contains_key(&edge.from_node())
-                || !definitions.contains_key(&edge.to_node())
-            {
-                continue;
-            }
-            let source = graph
-                .get_node(edge.from_node())
-                .unwrap()
-                .get_port(edge.from_port())
-                .unwrap();
-            let input = (edge.to_node(), edge.to_port().to_owned());
-            let output = (edge.from_node(), edge.from_port().to_owned());
-            match source.kind() {
-                PortKind::Data => {
-                    if inputs.insert(input, output).is_some() {
-                        return Err(Error::MultipleConnections {
-                            node_id: edge.to_node(),
-                            port_id: edge.to_port().to_owned(),
-                        });
-                    }
-                    *dependencies.get_mut(&edge.to_node()).unwrap() += 1;
-                    consumers
-                        .entry(edge.from_node())
-                        .or_default()
-                        .push(edge.to_node());
+        for &id in definitions.keys() {
+            for edge in connections.data.get(&id).into_iter().flatten() {
+                let input = (id, edge.to_port().to_owned());
+                let output = (edge.from_node(), edge.from_port().to_owned());
+                if inputs.insert(input, output).is_some() {
+                    return Err(Error::MultipleConnections {
+                        node_id: id,
+                        port_id: edge.to_port().to_owned(),
+                    });
                 }
-                PortKind::Execution => {
-                    if execution.insert(output, edge.to_node()).is_some() {
-                        return Err(Error::MultipleConnections {
-                            node_id: edge.from_node(),
-                            port_id: edge.from_port().to_owned(),
-                        });
-                    }
+                *dependencies.get_mut(&id).unwrap() += 1;
+                consumers.entry(edge.from_node()).or_default().push(id);
+            }
+            for edge in connections.execution.get(&id).into_iter().flatten() {
+                if !definitions.contains_key(&edge.to_node()) {
+                    continue;
+                }
+                let output = (id, edge.from_port().to_owned());
+                if execution.insert(output, edge.to_node()).is_some() {
+                    return Err(Error::MultipleConnections {
+                        node_id: id,
+                        port_id: edge.from_port().to_owned(),
+                    });
                 }
             }
         }
@@ -102,9 +69,9 @@ impl<'a> Context<'a> {
                 }
             }
         }
-        if order.len() != nodes.len() {
-            let node_id = nodes
-                .iter()
+        if order.len() != definitions.len() {
+            let node_id = definitions
+                .keys()
                 .find(|id| dependencies[id] > 0)
                 .copied()
                 .unwrap();
@@ -116,7 +83,11 @@ impl<'a> Context<'a> {
         }
         crate::liveness::prune(&mut lowered, &inputs, &order);
         order.retain(|id| lowered.contains_key(id));
-        let storage = crate::storage::Storage::new(graph, &lowered, &inputs);
+        let persistent = crate::storage::persistent_outputs(
+            setup_flow.iter().chain(&loop_flow),
+            &lowered,
+            &inputs,
+        );
         let mut expressions = HashMap::new();
         let mut declarations = Vec::new();
         let mut setup_declarations = Vec::new();
@@ -135,14 +106,14 @@ impl<'a> Context<'a> {
                                 message: "Captured outputs must have scalar types".to_owned(),
                             });
                         }
-                        if storage.persistent.contains(&(*id, output.clone())) {
+                        if persistent.contains(&(*id, output.clone())) {
                             declarations.push(format!("static {} {name};", data_type.cpp()));
                         } else {
                             let declaration = format!("{} {name};", data_type.cpp());
-                            if storage.setup.contains(id) {
+                            if setup_flow.as_ref().is_some_and(|flow| flow.contains(id)) {
                                 setup_declarations.push(declaration.clone());
                             }
-                            if storage.loop_body.contains(id) {
+                            if loop_flow.as_ref().is_some_and(|flow| flow.contains(id)) {
                                 loop_declarations.push(declaration);
                             }
                         }
@@ -162,6 +133,8 @@ impl<'a> Context<'a> {
             board,
             definitions,
             lowered,
+            setup_flow,
+            loop_flow,
             declarations,
             setup_declarations,
             loop_declarations,

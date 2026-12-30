@@ -3,11 +3,9 @@ use pulse_codegen::model::{EntryTarget, LoweredNode};
 use pulse_core::{
     connection::Connection,
     graph::Graph,
-    node::Node,
     port::{PortDirection, PortKind},
 };
-use pulse_nodes::catalog;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -16,19 +14,16 @@ enum VisitState {
     Visited,
 }
 
-pub(super) fn find_entry(nodes: &[&Node], target: EntryTarget) -> Result<Option<Uuid>, Error> {
-    let ids: Vec<_> = nodes
+pub(super) fn find_entry(
+    models: &BTreeMap<Uuid, LoweredNode>,
+    target: EntryTarget,
+) -> Result<Option<Uuid>, Error> {
+    let ids: Vec<_> = models
         .iter()
-        .filter(|node| {
-            let Some(definition) = catalog::find(node.node_type()) else {
-                return false;
-            };
-            matches!(
-                definition.lower(node.pin_groups()),
-                Ok(LoweredNode::Entry { target: entry_target, .. }) if entry_target == target
-            )
+        .filter_map(|(id, model)| match model {
+            LoweredNode::Entry { target: entry, .. } if *entry == target => Some(*id),
+            _ => None,
         })
-        .map(|node| node.id())
         .collect();
     if ids.len() > 1 {
         return Err(Error::DuplicateEntryPoint {

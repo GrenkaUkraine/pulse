@@ -2,7 +2,7 @@ mod build;
 mod prepare;
 mod render;
 
-use crate::error::Error;
+use crate::{analysis::Inputs, control_flow::ControlFlow, error::Error};
 use pulse_codegen::{expression::Constant, model::LoweredNode, operation::Helper};
 use pulse_core::{board::BoardDefinition, graph::Graph, value::Value};
 use pulse_nodes::definition::NodeDefinition;
@@ -39,6 +39,8 @@ pub(crate) struct Context<'a> {
     pub board: &'a BoardDefinition,
     pub definitions: BTreeMap<Uuid, NodeDefinition>,
     pub lowered: BTreeMap<Uuid, LoweredNode>,
+    pub setup_flow: Option<ControlFlow>,
+    pub loop_flow: Option<ControlFlow>,
     pub declarations: Vec<String>,
     pub setup_declarations: Vec<String>,
     pub loop_declarations: Vec<String>,
@@ -47,7 +49,7 @@ pub(crate) struct Context<'a> {
     pub setup: Vec<String>,
     statements: HashMap<Uuid, String>,
     conditions: HashMap<Uuid, String>,
-    inputs: HashMap<(Uuid, String), (Uuid, String)>,
+    inputs: Inputs,
     execution: HashMap<(Uuid, String), Uuid>,
     expressions: HashMap<(Uuid, String), Expression>,
     helpers: BTreeSet<Helper>,

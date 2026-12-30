@@ -1,4 +1,7 @@
-use crate::error::Error;
+use crate::{
+    analysis::{Connections, NodeModels},
+    error::Error,
+};
 use pulse_core::{
     board::BoardDefinition,
     graph::Graph,
@@ -7,27 +10,26 @@ use pulse_core::{
     project::PinMode,
     value::Value,
 };
-use pulse_nodes::{catalog, definition::NodeDefinition};
+use pulse_nodes::definition::NodeDefinition;
 
 pub(super) fn validate_pins(
     graph: &Graph,
     node: &Node,
     board: &BoardDefinition,
     definition: &NodeDefinition,
+    connections: &Connections<'_>,
+    models: &NodeModels<'_>,
 ) -> Vec<Error> {
     let mut errors = Vec::new();
     for port in &definition.ports {
         if port.data_type != Some(DataType::Pin) || port.direction != PortDirection::Input {
             continue;
         }
-        let connection = graph
-            .connections()
-            .find(|edge| edge.to_node() == node.id() && edge.to_port() == port.id);
+        let connection = connections.inputs.get(&(node.id(), port.id.as_str()));
         let value = if let Some(edge) = connection {
             let source = graph.get_node(edge.from_node()).unwrap();
-            let source_definition = catalog::find(source.node_type());
-            let constant = source_definition
-                .as_ref()
+            let constant = models
+                .definition(source.node_type())
                 .and_then(|definition| {
                     definition
                         .ports

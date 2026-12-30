@@ -64,7 +64,7 @@ impl StructuredFlow {
             joins.insert(*id, join);
         }
         let mut blocks = vec![Vec::new()];
-        let mut pending = vec![(flow.nodes.first().copied(), None, 0)];
+        let mut pending = vec![(Some(flow.root), None, 0)];
         let mut visited = HashSet::new();
         while let Some((mut current, stop, block)) = pending.pop() {
             while current != stop {
