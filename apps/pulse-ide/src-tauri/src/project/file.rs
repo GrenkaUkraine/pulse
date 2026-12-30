@@ -84,9 +84,10 @@ impl ProjectFile {
             }
         }
         for instance in self.graph.nodes {
-            if !instance.position.x.is_finite() || !instance.position.y.is_finite() {
-                return Err("Node coordinates must be finite numbers".to_owned());
-            }
+            instance
+                .position
+                .validate()
+                .map_err(|error| error.to_string())?;
             let definition = catalog::find(&instance.type_id)
                 .ok_or_else(|| format!("Unknown node type: {}", instance.type_id))?;
             if definition

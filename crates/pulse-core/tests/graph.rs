@@ -44,7 +44,7 @@ fn invalid_node_type_is_rejected() {
 fn set_position_changes_node_coordinates() {
     let mut node = Node::new("input", position(0.0, 0.0)).unwrap();
 
-    node.set_position(position(5.0, -3.0));
+    node.set_position(position(5.0, -3.0)).unwrap();
 
     assert_eq!(node.position(), &position(5.0, -3.0));
 }

@@ -6,6 +6,7 @@ use uuid::Uuid;
 pub enum Error {
     InvalidVariable(String),
     InvalidPinGroup(String),
+    InvalidNodePosition,
     VariableNotFound(Uuid),
     DuplicateId(String),
     Empty(String),
@@ -32,6 +33,9 @@ impl fmt::Display for Error {
         match self {
             Self::InvalidVariable(message) | Self::InvalidPinGroup(message) => {
                 formatter.write_str(message)
+            }
+            Self::InvalidNodePosition => {
+                formatter.write_str("Node coordinates must be finite numbers")
             }
             Self::VariableNotFound(id) => write!(formatter, "variable `{id}` does not exist"),
             Self::DuplicateId(id) => write!(formatter, "an item with ID `{id}` already exists"),

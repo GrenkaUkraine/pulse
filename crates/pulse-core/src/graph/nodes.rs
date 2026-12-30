@@ -72,12 +72,10 @@ impl Graph {
         node_id: Uuid,
         position: NodePosition,
     ) -> Result<(), Error> {
-        let node = self
-            .nodes
+        self.nodes
             .get_mut(&node_id)
-            .ok_or(Error::NodeNotFound(node_id))?;
-        node.set_position(position);
-        Ok(())
+            .ok_or(Error::NodeNotFound(node_id))?
+            .set_position(position)
     }
 
     pub fn nodes(&self) -> impl Iterator<Item = &Node> {

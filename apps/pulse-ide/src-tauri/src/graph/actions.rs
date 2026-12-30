@@ -161,7 +161,7 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
             operation,
             position,
         } => {
-            validate_position(&position)?;
+            position.validate().map_err(|error| error.to_string())?;
             let variable = graph
                 .variable(variable_id)
                 .ok_or_else(|| "Variable does not exist".to_owned())?;
@@ -199,13 +199,16 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
             .map_err(|error| error.to_string())?,
         GraphAction::Undo | GraphAction::Redo => return Err("Invalid graph edit".to_owned()),
         GraphAction::CreateNode { type_id, position } => {
-            validate_position(&position)?;
+            position.validate().map_err(|error| error.to_string())?;
             let node = catalog::create(&type_id, position).map_err(|error| error.to_string())?;
             graph.add_node(node).map_err(|error| error.to_string())?;
         }
         GraphAction::MoveNodes { nodes } => {
             for movement in &nodes {
-                validate_position(&movement.position)?;
+                movement
+                    .position
+                    .validate()
+                    .map_err(|error| error.to_string())?;
                 if graph.get_node(movement.id).is_none() {
                     return Err(format!("Node {} does not exist", movement.id));
                 }
@@ -248,12 +251,4 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
         }
     }
     Ok(())
-}
-
-fn validate_position(position: &NodePosition) -> Result<(), String> {
-    if position.x.is_finite() && position.y.is_finite() {
-        Ok(())
-    } else {
-        Err("Node coordinates must be finite numbers".to_owned())
-    }
 }

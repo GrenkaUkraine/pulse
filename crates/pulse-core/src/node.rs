@@ -26,9 +26,11 @@ pub struct Node {
 
 impl Node {
     pub fn new(node_type: impl Into<String>, position: NodePosition) -> Result<Self, Error> {
+        let node_type = NonEmptyString::new(node_type, "node type")?;
+        position.validate()?;
         Ok(Self {
             id: Uuid::new_v4(),
-            node_type: NonEmptyString::new(node_type, "node type")?,
+            node_type,
             variable_id: None,
             position,
             label: None,
@@ -73,8 +75,10 @@ impl Node {
         self.enabled = enabled;
     }
 
-    pub fn set_position(&mut self, position: NodePosition) {
+    pub fn set_position(&mut self, position: NodePosition) -> Result<(), Error> {
+        position.validate()?;
         self.position = position;
+        Ok(())
     }
 
     pub fn id(&self) -> Uuid {
@@ -164,6 +168,16 @@ pub struct NodePosition {
     pub y: f32,
 }
 
+impl NodePosition {
+    pub fn validate(&self) -> Result<(), Error> {
+        if self.x.is_finite() && self.y.is_finite() {
+            Ok(())
+        } else {
+            Err(Error::InvalidNodePosition)
+        }
+    }
+}
+
 fn deserialize_ports<'de, D>(deserializer: D) -> Result<HashMap<String, Port>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -198,6 +212,7 @@ impl TryFrom<NodeData> for Node {
     type Error = Error;
 
     fn try_from(data: NodeData) -> Result<Self, Error> {
+        data.position.validate()?;
         let mut node = Self {
             id: data.id,
             node_type: data.node_type,
