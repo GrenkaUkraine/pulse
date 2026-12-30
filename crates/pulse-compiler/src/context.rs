@@ -139,6 +139,8 @@ impl<'a> Context<'a> {
                 kind: PortKind::Data,
             });
         }
+        crate::liveness::prune(&mut lowered, &inputs, &order);
+        order.retain(|id| lowered.contains_key(id));
         let mut expressions = HashMap::new();
         let mut declarations = Vec::new();
         for (id, model) in &lowered {
@@ -193,8 +195,19 @@ impl<'a> Context<'a> {
         let mut errors = Vec::new();
         let mut needs_clamp = false;
         for id in self.order.clone() {
+            let used_inputs: BTreeSet<_> = self.lowered[&id]
+                .expressions()
+                .into_iter()
+                .flat_map(|expression| expression.references())
+                .filter_map(|(reference, _)| match reference {
+                    Reference::Input(port) => Some(port.as_str()),
+                    _ => None,
+                })
+                .collect();
             for port in &self.definitions[&id].ports {
-                if let Some(range) = &port.range {
+                if let Some(range) = &port.range
+                    && used_inputs.contains(port.id.as_str())
+                {
                     match self.input(id, &port.id) {
                         Ok(Expression {
                             value: Some(Value::Int(value)),

@@ -3,6 +3,7 @@ mod control_flow;
 pub mod diagnostics;
 pub mod error;
 pub mod generation;
+mod liveness;
 mod structured_flow;
 mod symbols;
 pub mod validation;
