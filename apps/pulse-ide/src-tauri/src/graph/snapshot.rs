@@ -1,35 +1,11 @@
-use super::state::EditorState;
-use pulse_core::{
-    graph::Graph, node::NodePosition, project::PinMode, value::Value, variable::Variable,
+use super::{
+    records::{GraphConnection, NodeInstance},
+    state::EditorState,
 };
-use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, path::PathBuf};
+use pulse_core::{graph::Graph, project::PinMode, variable::Variable};
+use serde::Serialize;
+use std::path::PathBuf;
 use uuid::Uuid;
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct NodeInstance {
-    pub(crate) id: Uuid,
-    pub(crate) type_id: String,
-    #[serde(default)]
-    pub(crate) variable_id: Option<Uuid>,
-    #[serde(default)]
-    pub(crate) pin_groups: pulse_core::pin_group::PinGroups,
-    pub(crate) label: Option<String>,
-    pub(crate) enabled: bool,
-    pub(crate) position: NodePosition,
-    pub(crate) values: HashMap<String, Value>,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct GraphConnection {
-    pub(crate) id: Uuid,
-    pub(crate) source: Uuid,
-    pub(crate) source_handle: String,
-    pub(crate) target: Uuid,
-    pub(crate) target_handle: String,
-}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,9 +14,9 @@ pub(crate) struct GraphSnapshot {
     project_path: Option<PathBuf>,
     project: ProjectSnapshot,
     variable_node_definitions: Vec<crate::catalog::CatalogEntry>,
-    pub(crate) variables: Vec<Variable>,
-    pub(crate) nodes: Vec<NodeInstance>,
-    pub(crate) edges: Vec<GraphConnection>,
+    variables: Vec<Variable>,
+    nodes: Vec<NodeInstance>,
+    edges: Vec<GraphConnection>,
     can_undo: bool,
     can_redo: bool,
     dirty: bool,
@@ -84,33 +60,6 @@ impl From<&EditorState> for GraphSnapshot {
 impl From<&Graph> for GraphSnapshot {
     fn from(graph: &Graph) -> Self {
         let board = graph.project().board().expect("valid project board");
-        let mut nodes: Vec<_> = graph
-            .nodes()
-            .map(|node| NodeInstance {
-                id: node.id(),
-                type_id: node.node_type().to_owned(),
-                variable_id: node.variable_id(),
-                pin_groups: node.pin_groups().clone(),
-                label: node.label().map(str::to_owned),
-                enabled: node.enabled(),
-                position: NodePosition {
-                    x: node.position().x,
-                    y: node.position().y,
-                },
-                values: node.values().clone(),
-            })
-            .collect();
-        nodes.sort_by_key(|node| node.id);
-        let edges = graph
-            .connections()
-            .map(|edge| GraphConnection {
-                id: edge.id(),
-                source: edge.from_node(),
-                source_handle: edge.from_port().to_owned(),
-                target: edge.to_node(),
-                target_handle: edge.to_port().to_owned(),
-            })
-            .collect();
         Self {
             id: graph.id(),
             project_path: None,
@@ -144,8 +93,8 @@ impl From<&Graph> for GraphSnapshot {
             },
             variable_node_definitions: crate::catalog::variable_definitions(graph),
             variables: graph.variables().to_vec(),
-            nodes,
-            edges,
+            nodes: NodeInstance::from_graph(graph),
+            edges: GraphConnection::from_graph(graph),
             can_undo: false,
             can_redo: false,
             dirty: false,

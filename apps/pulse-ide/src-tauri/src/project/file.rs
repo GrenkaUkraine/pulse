@@ -1,4 +1,4 @@
-use crate::graph::{GraphConnection, GraphSnapshot, NodeInstance};
+use crate::graph::{GraphConnection, NodeInstance};
 use pulse_core::variable::Variable;
 use pulse_core::{graph::Graph, project::ProjectPin};
 use pulse_nodes::catalog;
@@ -30,7 +30,6 @@ struct ProjectGraph {
 
 impl From<&Graph> for ProjectFile {
     fn from(graph: &Graph) -> Self {
-        let snapshot = GraphSnapshot::from(graph);
         Self {
             format_version: 1,
             name: graph.name().to_owned(),
@@ -44,8 +43,8 @@ impl From<&Graph> for ProjectFile {
             variables: graph.variables().to_vec(),
             graph: ProjectGraph {
                 id: graph.id(),
-                nodes: snapshot.nodes,
-                connections: snapshot.edges,
+                nodes: NodeInstance::from_graph(graph),
+                connections: GraphConnection::from_graph(graph),
             },
         }
     }
