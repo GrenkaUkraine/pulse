@@ -2,7 +2,7 @@ import type { Edge } from "@xyflow/react";
 import type { NodePinDefinition } from "./node.types";
 import type { PulseNodeType } from "./PulseNode";
 
-export function getPinLimit(pin: NodePinDefinition): number {
+function getPinLimit(pin: NodePinDefinition): number {
 	if (pin.maxConnections === null) return Infinity;
 	const limit =
 		pin.maxConnections ??
@@ -14,28 +14,37 @@ export function getPinLimit(pin: NodePinDefinition): number {
 	return Number.isSafeInteger(limit) && limit >= 0 ? limit : 0;
 }
 
+export function getConnectionLimits(
+	connection: Pick<Edge, "source" | "sourceHandle" | "target" | "targetHandle">,
+	nodes: PulseNodeType[],
+): { sourceLimit: number; targetLimit: number } | undefined {
+	if (connection.source === connection.target) return undefined;
+	const source = nodes
+		.find((node) => node.id === connection.source)
+		?.data.pins.find((pin) => pin.id === connection.sourceHandle);
+	const target = nodes
+		.find((node) => node.id === connection.target)
+		?.data.pins.find((pin) => pin.id === connection.targetHandle);
+	if (
+		source?.direction !== "output" ||
+		target?.direction !== "input" ||
+		source.dataType !== target.dataType
+	)
+		return undefined;
+	const sourceLimit = getPinLimit(source);
+	const targetLimit = getPinLimit(target);
+	if (sourceLimit === 0 || targetLimit === 0) return undefined;
+	return { sourceLimit, targetLimit };
+}
+
 export function previewConnection(
 	edges: Edge[],
 	edge: Edge,
 	nodes: PulseNodeType[],
 ): Edge[] {
-	const source = nodes
-		.find((node) => node.id === edge.source)
-		?.data.pins.find((pin) => pin.id === edge.sourceHandle);
-	const target = nodes
-		.find((node) => node.id === edge.target)
-		?.data.pins.find((pin) => pin.id === edge.targetHandle);
-	if (
-		!source ||
-		!target ||
-		source.direction !== "output" ||
-		target.direction !== "input" ||
-		edge.source === edge.target ||
-		source.dataType !== target.dataType ||
-		getPinLimit(source) === 0 ||
-		getPinLimit(target) === 0
-	)
-		return edges;
+	const limits = getConnectionLimits(edge, nodes);
+	if (!limits) return edges;
+	const { sourceLimit, targetLimit } = limits;
 	if (
 		edges.some(
 			(current) =>
@@ -53,7 +62,7 @@ export function previewConnection(
 	);
 	const removed = new Set(
 		incoming
-			.slice(0, Math.max(0, incoming.length + 1 - getPinLimit(target)))
+			.slice(0, Math.max(0, incoming.length + 1 - targetLimit))
 			.map((current) => current.id),
 	);
 	const outgoing = edges.filter(
@@ -64,7 +73,7 @@ export function previewConnection(
 	);
 	for (const current of outgoing.slice(
 		0,
-		Math.max(0, outgoing.length + 1 - getPinLimit(source)),
+		Math.max(0, outgoing.length + 1 - sourceLimit),
 	))
 		removed.add(current.id);
 	return [...edges.filter((current) => !removed.has(current.id)), edge];

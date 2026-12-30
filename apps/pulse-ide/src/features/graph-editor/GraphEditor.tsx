@@ -8,7 +8,7 @@ import {
 } from "@xyflow/react";
 import { useCallback, useEffect, useState } from "react";
 import PanelContainer from "../../shared/ui/PanelContainer";
-import { getPinLimit } from "./connection-preview";
+import { getConnectionLimits } from "./connection-preview";
 import GraphControls from "./GraphControls";
 import GraphMiniMap from "./GraphMiniMap";
 import { useGraphStore } from "./graph.store";
@@ -38,22 +38,8 @@ export default function GraphEditor() {
 	}, [loadGraph]);
 
 	const canConnect = useCallback(
-		(connection: Connection | Edge) => {
-			if (connection.source === connection.target) return false;
-			const source = nodes
-				.find((node) => node.id === connection.source)
-				?.data.pins.find((pin) => pin.id === connection.sourceHandle);
-			const target = nodes
-				.find((node) => node.id === connection.target)
-				?.data.pins.find((pin) => pin.id === connection.targetHandle);
-			return (
-				source?.direction === "output" &&
-				target?.direction === "input" &&
-				source.dataType === target.dataType &&
-				getPinLimit(source) > 0 &&
-				getPinLimit(target) > 0
-			);
-		},
+		(connection: Connection | Edge) =>
+			getConnectionLimits(connection, nodes) !== undefined,
 		[nodes],
 	);
 
