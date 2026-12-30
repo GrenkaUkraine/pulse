@@ -1,0 +1,93 @@
+import type { Edge } from "@xyflow/react";
+import { pinModeLabels } from "../../project/project.types";
+import { previewConnection } from "../connection-preview";
+import type { GraphSnapshot } from "../graph.api";
+import type { NodeDefinition } from "../node.types";
+import type { PulseNodeType } from "../PulseNode";
+import { resolveNodePins } from "../pin-groups";
+import type { GraphSession, GraphState } from "./types";
+
+export function snapshotState(
+	snapshot: GraphSnapshot,
+	previous: GraphState,
+	definitions: NodeDefinition[],
+	session: GraphSession,
+): Partial<GraphState> {
+	definitions = [...definitions, ...snapshot.variableNodeDefinitions];
+	const errorNodeIds = new Set(
+		snapshot.diagnostics.flatMap((diagnostic) => diagnostic.nodeIds),
+	);
+	const existingNodes = new Map(previous.nodes.map((node) => [node.id, node]));
+	const existingEdges = new Map(previous.edges.map((edge) => [edge.id, edge]));
+	const nodes: PulseNodeType[] = snapshot.nodes.map((instance) => {
+		const definition = definitions.find((item) => item.id === instance.typeId);
+		if (!definition) throw new Error(`Unknown node type: ${instance.typeId}`);
+		const old = existingNodes.get(instance.id);
+		const variable = snapshot.variables.find(
+			(item) => item.id === instance.variableId,
+		);
+		return {
+			...old,
+			id: instance.id,
+			type: "pulse",
+			position:
+				session.pendingPositions.get(instance.id)?.position ??
+				(old?.dragging ? old.position : instance.position),
+			data: {
+				typeId: instance.typeId,
+				variableId: instance.variableId,
+				hasError: errorNodeIds.has(instance.id),
+				title:
+					instance.label ??
+					(variable
+						? `${instance.typeId.includes(".get.") ? "Get" : "Set"} ${variable.name}`
+						: definition.title),
+				enabled: instance.enabled,
+				icon: definition.icon,
+				kind: definition.kind,
+				pins: resolveNodePins(definition, instance.pinGroups),
+				pinGroups: definition.pinGroups,
+				pinOptions: snapshot.project.pins
+					.filter((pin) => pin.mode !== "unused")
+					.map((pin) => ({
+						value: pin.id,
+						mode: pin.mode,
+						capabilities: pin.capabilities,
+						label: [pin.label, pin.name, pinModeLabels[pin.mode]]
+							.filter(Boolean)
+							.join(" · "),
+					})),
+				values: instance.values,
+			},
+		};
+	});
+	let edges: Edge[] = snapshot.edges.map((edge) => ({
+		...existingEdges.get(edge.id),
+		...edge,
+		type: "pulse",
+	}));
+	for (const edge of session.pendingConnections.values()) {
+		edges = previewConnection(edges, edge, nodes);
+	}
+	return {
+		variables: snapshot.variables,
+		nodeDefinitions: definitions,
+		selectedVariableId:
+			previous.graphId === snapshot.id &&
+			snapshot.variables.some(
+				(variable) => variable.id === previous.selectedVariableId,
+			)
+				? previous.selectedVariableId
+				: null,
+		graphId: snapshot.id,
+		projectPath: snapshot.projectPath,
+		project: snapshot.project,
+		nodes,
+		edges,
+		canUndo: snapshot.canUndo,
+		canRedo: snapshot.canRedo,
+		dirty: snapshot.dirty,
+		diagnostics: snapshot.diagnostics,
+		status: "ready",
+	};
+}

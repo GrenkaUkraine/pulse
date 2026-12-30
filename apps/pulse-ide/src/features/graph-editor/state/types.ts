@@ -1,0 +1,51 @@
+import type { Edge, EdgeChange, NodeChange } from "@xyflow/react";
+import type { StoreApi } from "zustand";
+import type { GraphDiagnostic } from "../../diagnostics/diagnostics.types";
+import type { ProjectSettings } from "../../project/project.types";
+import type { VariableDefinition } from "../../variables/variable.types";
+import type { GraphAction, GraphSnapshot } from "../graph.api";
+import type { NodeDefinition, NodeInstance } from "../node.types";
+import type { PulseNodeType } from "../PulseNode";
+
+export interface GraphState {
+	variables: VariableDefinition[];
+	nodeDefinitions: NodeDefinition[];
+	selectedVariableId: string | null;
+	selectVariable: (id: string | null) => void;
+	graphId: string | null;
+	projectPath: string | null;
+	project: ProjectSettings | null;
+	nodes: PulseNodeType[];
+	edges: Edge[];
+	canUndo: boolean;
+	canRedo: boolean;
+	pending: number;
+	status: "idle" | "loading" | "ready" | "error";
+	loadGraph: (reload?: boolean) => Promise<void>;
+	openProject: (path: string) => Promise<boolean>;
+	openingProject: boolean;
+	transitioning: boolean;
+	dirty: boolean;
+	diagnostics: GraphDiagnostic[];
+	saving: boolean;
+	closeProject: () => Promise<boolean>;
+	saveProject: () => Promise<boolean>;
+	mutate: (action: GraphAction) => Promise<boolean>;
+	onNodesChange: (changes: NodeChange<PulseNodeType>[]) => void;
+	onEdgesChange: (changes: EdgeChange[]) => void;
+}
+
+export type GraphAccess = Pick<StoreApi<GraphState>, "getState" | "setState">;
+export type ApplySnapshot = (snapshot: GraphSnapshot) => void;
+export interface GraphSession {
+	queue: Promise<unknown>;
+	moveSequence: number;
+	latestSnapshot: GraphSnapshot | undefined;
+	queuedRequests: number;
+	pendingConnections: Map<number, Edge>;
+	confirmedIds: Map<string, string>;
+	pendingPositions: Map<
+		string,
+		{ position: NodeInstance["position"]; sequence: number }
+	>;
+}
