@@ -7,6 +7,7 @@ import {
 	ReactFlow,
 } from "@xyflow/react";
 import { useCallback, useEffect, useState } from "react";
+import { cn } from "../../shared/lib/cn";
 import PanelContainer from "../../shared/ui/PanelContainer";
 import { getConnectionLimits } from "./connection-preview";
 import GraphControls from "./GraphControls";
@@ -69,7 +70,10 @@ export default function GraphEditor() {
 			>
 				<ReactFlow
 					key={graphId}
-					className="pulse-graph"
+					className={cn(
+						"pulse-graph",
+						navigator.userAgent.includes("Linux") && "pulse-graph-linux",
+					)}
 					proOptions={{ hideAttribution: true }}
 					nodes={nodes}
 					nodeTypes={nodeTypes}

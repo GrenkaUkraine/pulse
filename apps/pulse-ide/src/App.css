@@ -85,6 +85,11 @@
 	--xy-background-color: transparent;
 }
 
+/* WebKitGTK can blur the scaled viewport unless its renderer has its own layer. */
+.pulse-graph-linux .react-flow__renderer {
+	transform: translateZ(0);
+}
+
 .pulse-minimap {
 	--xy-minimap-background-color: var(--color-panel-solid);
 	--xy-minimap-mask-background-color: var(--black-a6);
