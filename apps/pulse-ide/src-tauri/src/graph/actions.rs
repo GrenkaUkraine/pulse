@@ -100,6 +100,18 @@ pub(crate) enum GraphAction {
     },
 }
 
+impl GraphAction {
+    pub(super) fn affects_diagnostics(&self) -> bool {
+        !matches!(
+            self,
+            Self::MoveNodes { .. }
+                | Self::SetLabel { .. }
+                | Self::SetPinName { .. }
+                | Self::SetProjectName { .. }
+        )
+    }
+}
+
 pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), String> {
     match action {
         GraphAction::AddGroupPin { node_id, group_id } => {

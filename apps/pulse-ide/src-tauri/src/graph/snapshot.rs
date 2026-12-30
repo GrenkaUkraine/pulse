@@ -76,7 +76,7 @@ impl From<&EditorState> for GraphSnapshot {
         snapshot.can_undo = !state.undo.is_empty();
         snapshot.can_redo = !state.redo.is_empty();
         snapshot.dirty = state.graph != state.saved;
-        snapshot.diagnostics = crate::diagnostics::collect(&state.graph);
+        snapshot.diagnostics = state.diagnostics().to_vec();
         snapshot
     }
 }

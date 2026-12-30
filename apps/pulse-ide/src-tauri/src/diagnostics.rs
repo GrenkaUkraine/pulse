@@ -3,7 +3,7 @@ use pulse_core::graph::Graph;
 use serde::Serialize;
 use uuid::Uuid;
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Diagnostic {
     code: &'static str,

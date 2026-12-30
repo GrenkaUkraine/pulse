@@ -1,6 +1,8 @@
-use super::GraphSnapshot;
+use super::{GraphSnapshot, history::HistoryEntry};
+use crate::diagnostics::{self, Diagnostic};
 use pulse_core::{board::BoardDefinition, graph::Graph};
 use std::{
+    cell::OnceCell,
     collections::VecDeque,
     path::{Path, PathBuf},
     sync::Mutex,
@@ -21,11 +23,7 @@ impl GraphState {
             .lock()
             .map_err(|_| "Graph state is unavailable".to_owned())?;
         let (graph, path) = crate::project::create(name, location, board_id)?;
-        editor.saved = graph.clone();
-        editor.graph = graph;
-        editor.project_path = Some(path);
-        editor.undo.clear();
-        editor.redo.clear();
+        *editor = EditorState::new(graph, Some(path));
         Ok(())
     }
 
@@ -35,11 +33,7 @@ impl GraphState {
             .0
             .lock()
             .map_err(|_| "Graph state is unavailable".to_owned())?;
-        editor.saved = graph.clone();
-        editor.graph = graph;
-        editor.project_path = Some(path);
-        editor.undo.clear();
-        editor.redo.clear();
+        *editor = EditorState::new(graph, Some(path));
         Ok(GraphSnapshot::from(&*editor))
     }
 
@@ -103,20 +97,36 @@ pub(super) struct EditorState {
     pub(super) graph: Graph,
     pub(super) saved: Graph,
     pub(super) project_path: Option<PathBuf>,
-    pub(super) undo: VecDeque<Graph>,
-    pub(super) redo: Vec<Graph>,
+    pub(super) undo: VecDeque<HistoryEntry>,
+    pub(super) redo: Vec<HistoryEntry>,
+    diagnostics: OnceCell<Vec<Diagnostic>>,
+}
+
+impl EditorState {
+    fn new(graph: Graph, project_path: Option<PathBuf>) -> Self {
+        Self {
+            saved: graph.clone(),
+            graph,
+            project_path,
+            undo: VecDeque::new(),
+            redo: Vec::new(),
+            diagnostics: OnceCell::new(),
+        }
+    }
+
+    pub(super) fn diagnostics(&self) -> &[Diagnostic] {
+        self.diagnostics
+            .get_or_init(|| diagnostics::collect(&self.graph))
+    }
+
+    pub(super) fn invalidate_diagnostics(&mut self) {
+        self.diagnostics.take();
+    }
 }
 
 impl Default for EditorState {
     fn default() -> Self {
-        let graph = Graph::new("Untitled").expect("valid graph name");
-        Self {
-            saved: graph.clone(),
-            graph,
-            project_path: None,
-            undo: VecDeque::new(),
-            redo: Vec::new(),
-        }
+        Self::new(Graph::new("Untitled").expect("valid graph name"), None)
     }
 }
 
