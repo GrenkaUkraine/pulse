@@ -11,12 +11,19 @@ enum Step {
 }
 
 pub fn generate(graph: &Graph) -> Result<String, Error> {
+    generate_with_registry(graph, pulse_codegen::registry::standard())
+}
+
+pub fn generate_with_registry(
+    graph: &Graph,
+    registry: &pulse_codegen::registry::Registry,
+) -> Result<String, Error> {
     let validated = validation::validate(graph)?;
     let board = graph.project().board().unwrap();
     if board.target.backend != "arduino" {
         return Err(Error::UnsupportedBackend(board.target.backend.clone()));
     }
-    let mut context = Context::new(graph, board, &validated.nodes)?;
+    let mut context = Context::new(graph, board, &validated.nodes, registry)?;
     context.prepare()?;
     let mut source = String::from("#include <Arduino.h>\n#include <stdint.h>\n\n");
     for variable in graph.variables() {
@@ -124,7 +131,7 @@ fn chain(context: &Context<'_>, root: Option<Uuid>) -> Result<String, Error> {
                         stack.push(Step::Node(next, indent + 1));
                     }
                 }
-                Codegen::Expression { .. } => {
+                Codegen::Expression { .. } | Codegen::Registered(_) => {
                     return Err(Error::InvalidCodegen {
                         node_id: id,
                         message: "expression cannot appear in an execution chain".to_owned(),
@@ -186,7 +193,7 @@ fn merged_chain(context: &Context<'_>, flow: &ControlFlow) -> Result<String, Err
                 );
                 line(&mut source, 2, "}");
             }
-            Codegen::Expression { .. } => {
+            Codegen::Expression { .. } | Codegen::Registered(_) => {
                 return Err(Error::InvalidCodegen {
                     node_id: *id,
                     message: "expression cannot appear in an execution chain".to_owned(),

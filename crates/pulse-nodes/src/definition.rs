@@ -60,6 +60,7 @@ pub struct NodeDefinition {
     pub description: String,
     pub icon: String,
     pub ports: Vec<PortDefinition>,
+    pub pin_groups: Vec<crate::pin_groups::PinGroupDefinition>,
     pub requirements: Option<NodeRequirements>,
     pub codegen: Codegen,
     pub order: u32,
@@ -83,9 +84,53 @@ impl NodeCategory {
 }
 
 impl NodeDefinition {
+    pub fn initial_groups(&self) -> pulse_core::pin_group::PinGroups {
+        self.pin_groups
+            .iter()
+            .map(|group| (group.id.clone(), group.initial()))
+            .collect()
+    }
+    pub fn resolve(&self, groups: &pulse_core::pin_group::PinGroups) -> Result<Self, String> {
+        let mut resolved = self.clone();
+        if groups
+            .keys()
+            .any(|id| !self.pin_groups.iter().any(|group| group.id == *id))
+        {
+            return Err("Unknown instance pin group".to_owned());
+        }
+        let mut ids: std::collections::HashSet<_> =
+            self.ports.iter().map(|port| port.id.clone()).collect();
+        for group in &self.pin_groups {
+            let pins = groups
+                .get(&group.id)
+                .cloned()
+                .unwrap_or_else(|| group.initial());
+            for port in group.expand(&pins)? {
+                if port.id.trim().is_empty() || !ids.insert(port.id.clone()) {
+                    return Err("Invalid or duplicate group port ID".to_owned());
+                }
+                resolved.ports.push(port);
+            }
+        }
+        Ok(resolved)
+    }
     pub fn instantiate(self, position: NodePosition) -> Result<Node, Error> {
-        let mut node = Node::new(self.id, position)?;
-        for definition in self.ports {
+        let groups = self.initial_groups();
+        self.instantiate_groups(position, groups)
+    }
+    pub fn instantiate_groups(
+        &self,
+        position: NodePosition,
+        mut groups: pulse_core::pin_group::PinGroups,
+    ) -> Result<Node, Error> {
+        for group in &self.pin_groups {
+            groups
+                .entry(group.id.clone())
+                .or_insert_with(|| group.initial());
+        }
+        let definition = self.resolve(&groups).map_err(Error::InvalidPinGroup)?;
+        let mut node = Node::new(&self.id, position)?;
+        for definition in definition.ports {
             let port = Port::new(
                 &definition.id,
                 definition.kind,
@@ -98,6 +143,7 @@ impl NodeDefinition {
                 node.set_value(&definition.id, value)?;
             }
         }
+        node.set_pin_groups(groups)?;
         Ok(node)
     }
 }

@@ -23,6 +23,7 @@ pub(crate) struct Expression {
 }
 
 pub(crate) struct Context<'a> {
+    registry: &'a pulse_codegen::registry::Registry,
     pub graph: &'a Graph,
     pub board: &'a BoardDefinition,
     pub definitions: BTreeMap<Uuid, NodeDefinition>,
@@ -38,14 +39,24 @@ impl<'a> Context<'a> {
         graph: &'a Graph,
         board: &'a BoardDefinition,
         nodes: &[Uuid],
+        registry: &'a pulse_codegen::registry::Registry,
     ) -> Result<Self, Error> {
         let definitions: BTreeMap<_, _> = nodes
             .iter()
             .map(|id| {
                 let node = graph.get_node(*id).unwrap();
-                (*id, catalog::find(node.node_type()).unwrap())
+                Ok((
+                    *id,
+                    catalog::find(node.node_type())
+                        .unwrap()
+                        .resolve(node.pin_groups())
+                        .map_err(|message| Error::InvalidCodegen {
+                            node_id: *id,
+                            message,
+                        })?,
+                ))
             })
-            .collect();
+            .collect::<Result<BTreeMap<_, _>, Error>>()?;
         let mut inputs = HashMap::new();
         let mut execution = HashMap::new();
         let mut dependencies: HashMap<_, usize> = nodes.iter().map(|id| (*id, 0)).collect();
@@ -155,6 +166,7 @@ impl<'a> Context<'a> {
             }
         }
         Ok(Self {
+            registry,
             graph,
             board,
             definitions,
@@ -202,6 +214,54 @@ impl<'a> Context<'a> {
                         }),
                         Err(error) => errors.push(error),
                     }
+                }
+            }
+            if let Codegen::Registered(spec) = &definition.codegen {
+                let node = self.graph.get_node(*id).unwrap();
+                let groups = if node.pin_groups().is_empty() {
+                    definition.initial_groups()
+                } else {
+                    node.pin_groups().clone()
+                };
+                let lowered = self
+                    .registry
+                    .lower(spec, &pulse_nodes::pin_groups::identities(&groups));
+                match lowered.and_then(|lowered| {
+                    let result = lowered.expression.render(&mut |port| {
+                        let value = self.input(*id, port).map_err(|error| error.to_string())?;
+                        Ok(pulse_codegen::expression::Rendered {
+                            code: value.code,
+                            constant: match value.value {
+                                Some(Value::Int(value)) => Some(value),
+                                _ => None,
+                            },
+                            needs_add_helper: false,
+                        })
+                    })?;
+                    Ok((lowered.output, result))
+                }) {
+                    Ok((output, result)) => {
+                        if result.needs_add_helper
+                            && !self
+                                .declarations
+                                .iter()
+                                .any(|line| line == pulse_codegen::expression::ADD_HELPER)
+                        {
+                            self.declarations
+                                .push(pulse_codegen::expression::ADD_HELPER.to_owned());
+                        }
+                        self.expressions.insert(
+                            (*id, output),
+                            Expression {
+                                code: result.code,
+                                value: result.constant.map(Value::Int),
+                            },
+                        );
+                    }
+                    Err(message) => errors.push(Error::InvalidCodegen {
+                        node_id: *id,
+                        message,
+                    }),
                 }
             }
             if let Codegen::Expression { output, template } = &definition.codegen {

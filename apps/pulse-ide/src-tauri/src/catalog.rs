@@ -19,6 +19,8 @@ pub(crate) struct CatalogEntry {
     icon: String,
     category: CatalogCategory,
     pins: Vec<CatalogPin>,
+    #[serde(rename = "pinGroups")]
+    pin_groups: Vec<pulse_nodes::pin_groups::PinGroupDefinition>,
     kind: NodeKind,
     #[serde(skip_serializing_if = "Option::is_none")]
     requirements: Option<NodeRequirements>,
@@ -105,6 +107,7 @@ impl From<pulse_nodes::definition::NodeDefinition> for CatalogEntry {
                 id: definition.category.id,
                 title: definition.category.title,
             },
+            pin_groups: definition.pin_groups,
             pins: definition.ports.into_iter().map(CatalogPin::from).collect(),
         }
     }

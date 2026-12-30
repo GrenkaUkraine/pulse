@@ -30,6 +30,8 @@ export interface GraphSnapshot {
 }
 
 export type GraphAction =
+	| { type: "addGroupPin"; nodeId: string; groupId: string }
+	| { type: "removeGroupPin"; nodeId: string; groupId: string; portId: string }
 	| { type: "createVariable"; variable: VariableDefinition }
 	| {
 			type: "updateVariable";

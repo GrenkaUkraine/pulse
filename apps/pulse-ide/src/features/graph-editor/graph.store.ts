@@ -26,6 +26,7 @@ import {
 } from "./graph.api";
 import type { NodeDefinition, NodeInstance } from "./node.types";
 import type { PulseNodeType } from "./PulseNode";
+import { resolveNodePins } from "./pin-groups";
 
 interface GraphState {
 	variables: VariableDefinition[];
@@ -130,7 +131,8 @@ function applySnapshot(snapshot: GraphSnapshot) {
 				enabled: instance.enabled,
 				icon: definition.icon,
 				kind: definition.kind,
-				pins: definition.pins,
+				pins: resolveNodePins(definition, instance.pinGroups),
+				pinGroups: definition.pinGroups,
 				pinOptions: snapshot.project.pins
 					.filter((pin) => pin.mode !== "unused")
 					.map((pin) => ({

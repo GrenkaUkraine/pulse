@@ -25,7 +25,7 @@ export default function InspectorContent({
 	const search = query.trim().toLowerCase();
 	const matches = (...values: string[]) =>
 		values.join(" ").toLowerCase().includes(search);
-	const parameters = definition.pins.filter(
+	const parameters = node.data.pins.filter(
 		(pin) =>
 			pin.dataType !== "execution" &&
 			(pin.direction === "input" || pin.showControl === true) &&

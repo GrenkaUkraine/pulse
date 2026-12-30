@@ -10,7 +10,12 @@ pub fn check(graph: &Graph) -> Vec<Error> {
     if board.target.backend != "arduino" {
         return vec![Error::UnsupportedBackend(board.target.backend.clone())];
     }
-    match Context::new(graph, board, &validated.nodes) {
+    match Context::new(
+        graph,
+        board,
+        &validated.nodes,
+        pulse_codegen::registry::standard(),
+    ) {
         Ok(mut context) => context.prepare_diagnostics(),
         Err(error) => vec![error],
     }

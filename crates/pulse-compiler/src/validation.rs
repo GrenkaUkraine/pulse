@@ -201,6 +201,15 @@ fn validate_node(
             node_type: node.node_type().to_owned(),
         }];
     };
+    let definition = match definition.resolve(node.pin_groups()) {
+        Ok(definition) => definition,
+        Err(message) => {
+            return vec![Error::InvalidCodegen {
+                node_id: node.id(),
+                message,
+            }];
+        }
+    };
     if !node.enabled() {
         return vec![Error::DisabledNode(node.id())];
     }

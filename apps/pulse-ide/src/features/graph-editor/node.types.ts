@@ -25,6 +25,7 @@ interface PinBase {
 	title?: string;
 	direction: "input" | "output";
 	maxConnections?: number | null;
+	groupId?: string;
 }
 
 export type NodePinDefinition =
@@ -41,6 +42,23 @@ export type NodePinDefinition =
 
 export type NodeKind = "event" | "action" | "flow" | "value" | "logic";
 
+export interface InstancePin {
+	id: string;
+	title?: string;
+}
+export interface PinGroupDefinition {
+	id: string;
+	direction: "input";
+	dataType: "int";
+	initialCount: number;
+	minCount: number;
+	maxCount: number | null;
+	initialIds: string[];
+	titleTemplate: string;
+	defaultValue: number;
+	showControl: boolean;
+}
+
 export interface NodeDefinition {
 	id: string;
 	title: string;
@@ -49,6 +67,7 @@ export interface NodeDefinition {
 	kind: NodeKind;
 	category: { id: string; title: string };
 	pins: NodePinDefinition[];
+	pinGroups: PinGroupDefinition[];
 	requirements?: NodeRequirements;
 }
 
@@ -56,6 +75,7 @@ export interface NodeInstance {
 	id: string;
 	typeId: string;
 	variableId: string | null;
+	pinGroups: Record<string, InstancePin[]>;
 	label: string | null;
 	enabled: boolean;
 	position: { x: number; y: number };

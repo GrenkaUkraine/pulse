@@ -31,9 +31,34 @@ pub struct OutputDefinition {
     pub storage: OutputStorage,
 }
 
+#[derive(Clone, Debug)]
+pub enum Codegen {
+    Registered(pulse_codegen::CodegenSpec),
+    Entry {
+        target: EntryTarget,
+        next: String,
+    },
+    Statement {
+        entry: String,
+        next: String,
+        template: String,
+        outputs: BTreeMap<String, OutputDefinition>,
+        setup: Vec<String>,
+    },
+    Expression {
+        output: String,
+        template: String,
+    },
+    Branch {
+        entry: String,
+        condition: String,
+        branches: BranchOutputs,
+    },
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "behavior", rename_all = "lowercase", deny_unknown_fields)]
-pub enum Codegen {
+enum BuiltinCodegen {
     Entry {
         target: EntryTarget,
         next: String,
@@ -58,6 +83,47 @@ pub enum Codegen {
     },
 }
 
+impl<'de> Deserialize<'de> for Codegen {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error as _;
+        let value = serde_json::Value::deserialize(deserializer)?;
+        if value.get("use").is_some() {
+            return serde_json::from_value(value)
+                .map(Self::Registered)
+                .map_err(D::Error::custom);
+        }
+        let value: BuiltinCodegen = serde_json::from_value(value).map_err(D::Error::custom)?;
+        Ok(match value {
+            BuiltinCodegen::Entry { target, next } => Self::Entry { target, next },
+            BuiltinCodegen::Statement {
+                entry,
+                next,
+                template,
+                outputs,
+                setup,
+            } => Self::Statement {
+                entry,
+                next,
+                template,
+                outputs,
+                setup,
+            },
+            BuiltinCodegen::Expression { output, template } => {
+                Self::Expression { output, template }
+            }
+            BuiltinCodegen::Branch {
+                entry,
+                condition,
+                branches,
+            } => Self::Branch {
+                entry,
+                condition,
+                branches,
+            },
+        })
+    }
+}
+
 fn require_port<'a>(
     node: &'a NodeDefinition,
     id: &str,
@@ -75,6 +141,23 @@ pub(crate) fn validate(node: &NodeDefinition, templates: &[(&str, &str)]) -> Res
     let template;
     let mut setup_templates: &[String] = &[];
     match &node.codegen {
+        Codegen::Registered(spec) => {
+            let groups = crate::pin_groups::identities(&node.initial_groups());
+            let lowered = pulse_codegen::registry::standard().lower(spec, &groups)?;
+            let port = require_port(node, &lowered.output, PortKind::Data, PortDirection::Output)?;
+            if port.data_type != Some(DataType::Int) {
+                return Err("Reduction output must be Integer".to_owned());
+            }
+            for id in lowered.expression.input_ids() {
+                if require_port(node, id, PortKind::Data, PortDirection::Input)?.data_type
+                    != Some(DataType::Int)
+                {
+                    return Err("Expression input must be Integer".to_owned());
+                }
+            }
+            execution = Vec::new();
+            template = None;
+        }
         Codegen::Entry { next, .. } => {
             require_port(node, next, PortKind::Execution, PortDirection::Output)?;
             execution = vec![next];

@@ -13,11 +13,12 @@ import type { PinOption } from "./controls/PinControl";
 import { useGraphStore } from "./graph.store";
 import NodePin from "./NodePin";
 import NodePinControl from "./NodePinControl";
+import { GroupPinAdd, GroupPinRemove } from "./NodePinGroups";
 import type { NodeDefinition, NodeKind, PinValue } from "./node.types";
 
 export interface PulseNodeData
 	extends Record<string, unknown>,
-		Pick<NodeDefinition, "title" | "pins" | "kind" | "icon"> {
+		Pick<NodeDefinition, "title" | "pins" | "kind" | "icon" | "pinGroups"> {
 	typeId: string;
 	variableId: string | null;
 	enabled: boolean;
@@ -50,10 +51,12 @@ export default function PulseNode({
 		.map((connection) => connection.edgeId)
 		.sort()
 		.join(",");
+	const pinSignature = data.pins.map((pin) => pin.id).join(",");
 	useEffect(() => {
 		void connectionSignature;
+		void pinSignature;
 		updateNodeInternals(id);
-	}, [id, connectionSignature, updateNodeInternals]);
+	}, [id, connectionSignature, pinSignature, updateNodeInternals]);
 
 	return (
 		<div
@@ -102,36 +105,44 @@ export default function PulseNode({
 						{data.pins
 							.filter((pin) => pin.direction === direction)
 							.map((pin) => (
-								<NodePin
-									key={pin.id}
-									pin={pin}
-									isConnectable={isConnectable}
-									connected={connections.some((connection) =>
-										pin.direction === "input"
-											? connection.target === id &&
-												connection.targetHandle === pin.id
-											: connection.source === id &&
-												connection.sourceHandle === pin.id,
-									)}
-								>
-									<NodePinControl
+								<div key={pin.id} className="flex items-center gap-ui-1">
+									<NodePin
+										key={pin.id}
 										pin={pin}
-										value={data.values?.[pin.id]}
-										pinOptions={data.pinOptions ?? []}
-										onChange={(value) =>
-											void mutate({
-												type: "setValue",
-												nodeId: id,
-												portId: pin.id,
-												value,
-											})
-										}
-									/>
-								</NodePin>
+										isConnectable={isConnectable}
+										connected={connections.some((connection) =>
+											pin.direction === "input"
+												? connection.target === id &&
+													connection.targetHandle === pin.id
+												: connection.source === id &&
+													connection.sourceHandle === pin.id,
+										)}
+									>
+										<NodePinControl
+											pin={pin}
+											value={data.values?.[pin.id]}
+											pinOptions={data.pinOptions ?? []}
+											onChange={(value) =>
+												void mutate({
+													type: "setValue",
+													nodeId: id,
+													portId: pin.id,
+													value,
+												})
+											}
+										/>
+									</NodePin>
+									{pin.groupId && (
+										<GroupPinRemove nodeId={id} pin={pin} data={data} />
+									)}
+								</div>
 							))}
 					</div>
 				))}
 			</div>
+			{data.pinGroups.map((group) => (
+				<GroupPinAdd key={group.id} nodeId={id} group={group} data={data} />
+			))}
 		</div>
 	);
 }

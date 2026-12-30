@@ -101,7 +101,14 @@ impl ProjectFile {
                 ));
             }
             let mut node = definition
-                .instantiate(instance.position)
+                .instantiate_groups(
+                    instance.position,
+                    if instance.pin_groups.is_empty() {
+                        definition.initial_groups()
+                    } else {
+                        instance.pin_groups
+                    },
+                )
                 .map_err(|error| error.to_string())?
                 .with_id(instance.id);
             if let Some(variable_id) = instance.variable_id {

@@ -5,6 +5,7 @@ pub mod graph;
 pub mod node;
 mod non_empty_string;
 pub mod port;
+pub mod pin_group;
 pub mod project;
 pub mod value;
 pub mod variable;

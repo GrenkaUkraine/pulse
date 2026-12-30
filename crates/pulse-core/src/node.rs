@@ -17,6 +17,8 @@ pub struct Node {
     label: Option<NonEmptyString>,
     enabled: bool,
     ports: HashMap<String, Port>,
+    #[serde(default)]
+    pin_groups: crate::pin_group::PinGroups,
     values: HashMap<String, Value>,
     #[serde(skip)]
     ports_locked: bool,
@@ -33,6 +35,7 @@ impl Node {
             enabled: true,
             ports: HashMap::new(),
             ports_locked: false,
+            pin_groups: Default::default(),
             values: HashMap::new(),
         })
     }
@@ -111,6 +114,26 @@ impl Node {
         self.ports.values()
     }
 
+    pub fn pin_groups(&self) -> &crate::pin_group::PinGroups {
+        &self.pin_groups
+    }
+    pub fn set_pin_groups(&mut self, groups: crate::pin_group::PinGroups) -> Result<(), Error> {
+        if self.ports_locked {
+            return Err(Error::PortsLocked);
+        }
+        let mut ids = std::collections::HashSet::new();
+        if groups
+            .values()
+            .flatten()
+            .any(|pin| !self.ports.contains_key(&pin.id) || !ids.insert(&pin.id))
+        {
+            return Err(Error::InvalidPinGroup(
+                "Invalid instance pin groups".to_owned(),
+            ));
+        }
+        self.pin_groups = groups;
+        Ok(())
+    }
     pub fn values(&self) -> &HashMap<String, Value> {
         &self.values
     }
@@ -166,6 +189,8 @@ struct NodeData {
     enabled: bool,
     #[serde(deserialize_with = "deserialize_ports")]
     ports: HashMap<String, Port>,
+    #[serde(default)]
+    pin_groups: crate::pin_group::PinGroups,
     values: HashMap<String, Value>,
 }
 
@@ -181,9 +206,11 @@ impl TryFrom<NodeData> for Node {
             label: data.label,
             enabled: data.enabled,
             ports: data.ports,
+            pin_groups: data.pin_groups,
             values: HashMap::new(),
             ports_locked: false,
         };
+        node.set_pin_groups(node.pin_groups.clone())?;
         for (id, value) in data.values {
             node.set_value(&id, value)?;
         }

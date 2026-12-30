@@ -6,6 +6,7 @@ license-file.workspace = true
 readme.workspace = true
 
 [dependencies]
+pulse-codegen = { version = "0.1.0", path = "../pulse-codegen" }
 pulse-core = { version = "0.1.0", path = "../pulse-core" }
 pulse-nodes = { version = "0.1.0", path = "../pulse-nodes" }
 uuid = "1.29.0"

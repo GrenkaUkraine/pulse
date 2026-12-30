@@ -6,4 +6,6 @@ pub mod generation;
 mod template;
 pub mod validation;
 
-pub use generation::generate;
+pub use generation::{generate, generate_with_registry};
+
+pub use pulse_codegen::registry::Registry;

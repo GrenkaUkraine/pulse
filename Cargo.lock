@@ -2768,9 +2768,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulse-codegen"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pulse-compiler"
 version = "0.1.0"
 dependencies = [
+ "pulse-codegen",
  "pulse-core",
  "pulse-nodes",
  "uuid",
@@ -2806,6 +2815,7 @@ dependencies = [
 name = "pulse-nodes"
 version = "0.1.0"
 dependencies = [
+ "pulse-codegen",
  "pulse-core",
  "serde",
  "serde_json",

@@ -28,6 +28,8 @@ struct NodeData {
     #[serde(default)]
     order: u32,
     pins: Vec<PortData>,
+    #[serde(default)]
+    pin_groups: Vec<crate::pin_groups::PinGroupDefinition>,
     requirements: Option<NodeRequirements>,
     codegen: Codegen,
 }
@@ -159,10 +161,21 @@ pub fn load(
             icon: data.icon,
             order: data.order,
             ports,
+            pin_groups: data.pin_groups,
             requirements: data.requirements,
             codegen: data.codegen,
         };
-        codegen::validate(&definition, templates).map_err(|message| invalid(path, message))?;
+        let mut groups = HashSet::new();
+        for group in &definition.pin_groups {
+            group.validate().map_err(|message| invalid(path, message))?;
+            if !groups.insert(&group.id) {
+                return Err(invalid(path, "Duplicate pin group".to_owned()));
+            }
+        }
+        let resolved = definition
+            .resolve(&definition.initial_groups())
+            .map_err(|message| invalid(path, message))?;
+        codegen::validate(&resolved, templates).map_err(|message| invalid(path, message))?;
         definitions.push(definition);
     }
     definitions.sort_by_key(|node| {

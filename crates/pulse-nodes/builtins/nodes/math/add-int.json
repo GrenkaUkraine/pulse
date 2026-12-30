@@ -1,36 +1,42 @@
 {
   "id": "math.add_int",
   "title": "Add (Integer)",
-  "description": "Add two integers. Overflow wraps around the signed 64-bit range.",
+  "description": "Add all input integers. Overflow wraps around the signed 64-bit range.",
   "category": "math",
   "kind": "logic",
   "icon": "plus",
   "order": 0,
   "pins": [
     {
-      "id": "a",
-      "direction": "input",
-      "dataType": "int",
-      "title": "A",
-      "defaultValue": 0
-    },
-    {
-      "id": "b",
-      "direction": "input",
-      "dataType": "int",
-      "title": "B",
-      "defaultValue": 0
-    },
-    {
       "id": "result",
       "direction": "output",
-      "dataType": "int",
-      "title": "Result"
+      "dataType": "int"
     }
   ],
   "codegen": {
-    "behavior": "expression",
-    "output": "result",
-    "template": "templates/arduino/add-int.cpp.tpl"
-  }
+    "use": "pulse.reduce",
+    "config": {
+      "operation": "add",
+      "inputs": {
+        "group": "values"
+      },
+      "output": "result"
+    }
+  },
+  "pinGroups": [
+    {
+      "id": "values",
+      "direction": "input",
+      "dataType": "int",
+      "initialCount": 2,
+      "minCount": 2,
+      "initialIds": [
+        "a",
+        "b"
+      ],
+      "titleTemplate": "",
+      "defaultValue": 0,
+      "showControl": true
+    }
+  ]
 }

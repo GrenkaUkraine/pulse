@@ -32,6 +32,7 @@ pub fn definition(id: &str) -> Option<NodeDefinition> {
         icon: "variable".to_owned(),
         requirements: None,
         order: 0,
+        pin_groups: Vec::new(),
         ports: ports(data_type, operation)
             .into_iter()
             .map(|port| {

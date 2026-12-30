@@ -179,6 +179,35 @@ impl Graph {
         Ok(())
     }
 
+    pub fn replace_node(&mut self, mut node: Node) -> Result<(), Error> {
+        if !self.nodes.contains_key(&node.id()) {
+            return Err(Error::NodeNotFound(node.id()));
+        }
+        self.validate_variable_node(&node)?;
+        let id = node.id();
+        let mut replacement = self.clone();
+        node.lock_ports();
+        replacement.nodes.insert(id, node);
+        replacement.connections.clear();
+        replacement.connection_order.clear();
+        for edge in self.connections() {
+            let node = &replacement.nodes[&id];
+            if (edge.from_node() == id && node.get_port(edge.from_port()).is_none())
+                || (edge.to_node() == id && node.get_port(edge.to_port()).is_none())
+            {
+                continue;
+            }
+            replacement.connect_with_id(
+                edge.id(),
+                edge.from_node(),
+                edge.from_port(),
+                edge.to_node(),
+                edge.to_port(),
+            )?;
+        }
+        *self = replacement;
+        Ok(())
+    }
     pub fn project(&self) -> &ProjectSettings {
         &self.project
     }
