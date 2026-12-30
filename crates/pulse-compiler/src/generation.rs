@@ -75,8 +75,8 @@ pub fn generate_project_with_registry(
             pulse_core::value::Value::Pin(_) => unreachable!("variables do not support board pins"),
         };
         source.push_str(&format!(
-            "static {cpp_type} pulse_variable_{} = {initial};\n",
-            variable.id().simple()
+            "static {cpp_type} {} = {initial};\n",
+            context.variable_names[&variable.id()]
         ));
     }
     if !graph.variables().is_empty() {

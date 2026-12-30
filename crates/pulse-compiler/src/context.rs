@@ -28,6 +28,7 @@ pub(crate) struct Context<'a> {
     pub board: &'a BoardDefinition,
     pub definitions: BTreeMap<Uuid, NodeDefinition>,
     pub declarations: Vec<String>,
+    pub variable_names: HashMap<Uuid, String>,
     pub used_modules: BTreeSet<String>,
     statements: HashMap<Uuid, (String, String)>,
     inputs: HashMap<(Uuid, String), (Uuid, String)>,
@@ -173,6 +174,7 @@ impl<'a> Context<'a> {
             board,
             definitions,
             declarations,
+            variable_names: crate::symbols::variable_names(graph.variables()),
             used_modules: BTreeSet::new(),
             statements: HashMap::new(),
             inputs,
@@ -398,7 +400,13 @@ impl<'a> Context<'a> {
                             node_id,
                             message: "Variable reference is missing".to_owned(),
                         })?;
-                    Ok(format!("pulse_variable_{}", id.simple()))
+                    self.variable_names
+                        .get(&id)
+                        .cloned()
+                        .ok_or_else(|| Error::InvalidCodegen {
+                            node_id,
+                            message: "Variable reference is missing".to_owned(),
+                        })
                 }
                 "input" => Ok(self.input(node_id, port_id)?.code),
                 "value" => Ok(self.local_value(node_id, port_id)?.code),
