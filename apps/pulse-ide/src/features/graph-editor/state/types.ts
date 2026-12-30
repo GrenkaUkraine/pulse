@@ -42,6 +42,7 @@ export interface GraphSession {
 	moveSequence: number;
 	latestSnapshot: GraphSnapshot | undefined;
 	queuedRequests: number;
+	failedRequests: number;
 	pendingConnections: Map<number, Edge>;
 	confirmedIds: Map<string, string>;
 	pendingPositions: Map<

@@ -4,10 +4,7 @@ import {
 	type TaskSnapshot,
 } from "../../shared/types/task.types";
 import { useDeviceStore } from "../devices/device.store";
-import {
-	useGraphStore,
-	waitForGraphActions,
-} from "../graph-editor/graph.store";
+import { flushGraphChanges, useGraphStore } from "../graph-editor/graph.store";
 import { useOutputStore } from "../output/output.store";
 import { commitActiveInput } from "../project/project.inputs";
 import {
@@ -82,12 +79,14 @@ export const useBuildStore = create<BuildState>((set, get) => ({
 		}));
 		useOutputStore.getState().show("run");
 		try {
+			const graph = useGraphStore.getState();
 			if (!(await commitActiveInput()))
 				throw new Error("Cannot apply the edited field");
-			const graph = useGraphStore.getState();
 			if (
 				graph.status !== "ready" ||
 				graph.openingProject ||
+				graph.transitioning ||
+				!graph.graphId ||
 				!graph.projectPath
 			)
 				throw new Error(
@@ -103,37 +102,36 @@ export const useBuildStore = create<BuildState>((set, get) => ({
 				if (!port || !devices.ports.some((item) => item.name === port))
 					throw new Error("Select an available serial port before uploading");
 			}
-			const moving = graph.nodes
-				.filter((node) => node.dragging)
-				.map(({ id, position }) => ({ id, position }));
-			if (
-				moving.length &&
-				!(await graph.mutate({ type: "moveNodes", nodes: moving }))
-			)
-				throw new Error("Cannot commit node positions before building");
-			await waitForGraphActions();
-			const current = useGraphStore.getState();
-			if (
-				current.status !== "ready" ||
-				current.openingProject ||
-				!current.graphId ||
-				!current.projectPath
-			)
-				throw new Error("Project is unavailable");
-			if (
-				current.graphId !== graph.graphId ||
-				current.projectPath !== graph.projectPath
-			)
-				throw new Error("The active project has changed");
+			const graphId = graph.graphId;
+			const projectPath = graph.projectPath;
+			function currentProject() {
+				const current = useGraphStore.getState();
+				if (
+					current.status !== "ready" ||
+					current.openingProject ||
+					current.transitioning ||
+					!current.graphId ||
+					!current.projectPath
+				)
+					throw new Error("Project is unavailable");
+				if (current.graphId !== graphId || current.projectPath !== projectPath)
+					throw new Error("The active project has changed");
+				return current;
+			}
+
+			currentProject();
+			const committed = await flushGraphChanges();
+			const current = currentProject();
+			if (!committed) throw new Error("Cannot commit graph changes");
 			if (current.diagnostics.length) {
 				useOutputStore.getState().show("errors");
 				return false;
 			}
 			if (kind === "upload") {
 				if (!port) throw new Error("Upload port is unavailable");
-				get().accept(await startProjectUpload(current.graphId, port));
+				get().accept(await startProjectUpload(graphId, port));
 			} else {
-				get().accept(await startProjectBuild(current.graphId));
+				get().accept(await startProjectBuild(graphId));
 			}
 			return true;
 		} catch (reason) {

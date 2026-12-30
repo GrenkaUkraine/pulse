@@ -14,6 +14,7 @@ export function createGraphSession(): GraphSession {
 		moveSequence: 0,
 		latestSnapshot: undefined,
 		queuedRequests: 0,
+		failedRequests: 0,
 		pendingConnections: new Map(),
 		confirmedIds: new Map(),
 		pendingPositions: new Map(),
@@ -32,6 +33,7 @@ export async function flushChanges(
 	access: GraphAccess,
 	session: GraphSession,
 ): Promise<boolean> {
+	const failedBeforeFlush = session.failedRequests;
 	const state = access.getState();
 	const moving = state.nodes
 		.filter((node) => node.dragging)
@@ -47,7 +49,7 @@ export async function flushChanges(
 		});
 	const committed = await commit;
 	await waitForRequests(session);
-	return committed;
+	return committed && session.failedRequests === failedBeforeFlush;
 }
 
 export function createGraphRequests(
@@ -133,6 +135,7 @@ export function createGraphRequests(
 
 					return true;
 				} catch (reason) {
+					session.failedRequests += 1;
 					session.pendingConnections.delete(sequence);
 					clearPendingMoves();
 					try {
