@@ -1,11 +1,18 @@
-use crate::{context::Context, control_flow::ControlFlow, error::Error, validation};
+use crate::{
+    context::Context,
+    control_flow::ControlFlow,
+    error::Error,
+    structured_flow::{Instruction, StructuredFlow},
+    validation,
+};
 use pulse_core::{graph::Graph, project::PinMode};
 use pulse_nodes::codegen::Codegen;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 enum Step {
-    Node(Uuid, usize),
+    Block(usize, usize),
+    Instruction(usize, usize, usize),
     Else(usize),
     Close(usize),
 }
@@ -124,64 +131,65 @@ pub fn generate_project_with_registry(
 }
 
 fn chain(context: &Context<'_>, root: Option<Uuid>) -> Result<String, Error> {
-    if let Some(root) = root {
-        let flow = ControlFlow::new(context.graph, root).expect("validated execution flow");
-        if flow.has_merges {
-            return merged_chain(context, &flow);
-        }
+    let Some(root) = root else {
+        return Ok(String::new());
+    };
+    let flow = ControlFlow::new(context.graph, root).expect("validated execution flow");
+    match StructuredFlow::new(context, &flow)? {
+        Some(plan) => structured_chain(context, &plan),
+        None => merged_chain(context, &flow),
     }
+}
+
+fn structured_chain(context: &Context<'_>, plan: &StructuredFlow) -> Result<String, Error> {
     let mut source = String::new();
-    let mut stack = Vec::new();
-    if let Some(root) = root {
-        stack.push(Step::Node(root, 1));
-    }
+    let mut stack = vec![Step::Block(0, 1)];
     while let Some(step) = stack.pop() {
         match step {
+            Step::Block(block, indent) => {
+                for index in (0..plan.blocks[block].len()).rev() {
+                    stack.push(Step::Instruction(block, index, indent));
+                }
+            }
             Step::Else(indent) => line(&mut source, indent, "} else {"),
             Step::Close(indent) => line(&mut source, indent, "}"),
-            Step::Node(id, indent) => match &context.definitions[&id].codegen {
-                Codegen::Entry { next, .. } => {
-                    if let Some(next) = context.next(id, next) {
-                        stack.push(Step::Node(next, indent));
+            Step::Instruction(block, index, indent) => match &plan.blocks[block][index] {
+                Instruction::Node(id) => match &context.definitions[id].codegen {
+                    Codegen::Entry { .. } => {}
+                    Codegen::Statement { template, .. } => {
+                        for statement in context.render(*id, template)?.trim_end().lines() {
+                            line(&mut source, indent, statement);
+                        }
                     }
-                }
-                Codegen::Statement { template, next, .. } => {
-                    let body = context.render(id, template)?;
-                    for statement in body.trim_end().lines() {
-                        line(&mut source, indent, statement);
+                    Codegen::Registered(_) => {
+                        let (body, _) = context.registered_statement(*id)?;
+                        line(&mut source, indent, body);
                     }
-                    if let Some(next) = context.next(id, next) {
-                        stack.push(Step::Node(next, indent));
+                    _ => {
+                        return Err(Error::InvalidCodegen {
+                            node_id: *id,
+                            message: "invalid statement in structured execution flow".to_owned(),
+                        });
                     }
-                }
-                Codegen::Branch {
-                    condition,
-                    branches,
-                    ..
+                },
+                Instruction::Branch {
+                    node_id,
+                    when_true,
+                    when_false,
                 } => {
-                    let condition = context.input(id, condition)?;
+                    let Codegen::Branch { condition, .. } = &context.definitions[node_id].codegen
+                    else {
+                        return Err(Error::InvalidCodegen {
+                            node_id: *node_id,
+                            message: "invalid branch in structured execution flow".to_owned(),
+                        });
+                    };
+                    let condition = context.input(*node_id, condition)?;
                     line(&mut source, indent, &format!("if ({}) {{", condition.code));
                     stack.push(Step::Close(indent));
-                    if let Some(next) = context.next(id, &branches.when_false) {
-                        stack.push(Step::Node(next, indent + 1));
-                    }
+                    stack.push(Step::Block(*when_false, indent + 1));
                     stack.push(Step::Else(indent));
-                    if let Some(next) = context.next(id, &branches.when_true) {
-                        stack.push(Step::Node(next, indent + 1));
-                    }
-                }
-                Codegen::Registered(_) => {
-                    let (body, next) = context.registered_statement(id)?;
-                    line(&mut source, indent, body);
-                    if let Some(next) = context.next(id, next) {
-                        stack.push(Step::Node(next, indent));
-                    }
-                }
-                Codegen::Expression { .. } => {
-                    return Err(Error::InvalidCodegen {
-                        node_id: id,
-                        message: "expression cannot appear in an execution chain".to_owned(),
-                    });
+                    stack.push(Step::Block(*when_true, indent + 1));
                 }
             },
         }

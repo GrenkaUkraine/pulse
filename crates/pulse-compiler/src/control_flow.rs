@@ -7,7 +7,6 @@ pub(crate) struct ControlFlow {
     pub nodes: Vec<Uuid>,
     pub before: HashMap<Uuid, HashSet<Uuid>>,
     pub completed: HashSet<Uuid>,
-    pub has_merges: bool,
 }
 
 impl ControlFlow {
@@ -61,7 +60,6 @@ impl ControlFlow {
                 exits.push(*id);
             }
         }
-        let has_merges = parents.values().any(|parents| parents.len() > 1);
         let mut remaining: HashMap<_, _> = reachable
             .iter()
             .map(|id| (*id, parents.get(id).map_or(0, Vec::len)))
@@ -108,7 +106,6 @@ impl ControlFlow {
             nodes,
             before,
             completed,
-            has_merges,
         })
     }
 }
