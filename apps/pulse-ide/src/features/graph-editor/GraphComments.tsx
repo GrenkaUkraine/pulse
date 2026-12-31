@@ -3,13 +3,24 @@ import { type PointerEvent, useEffect, useRef, useState } from "react";
 import type { GraphComment } from "./graph.api";
 import { useGraphStore } from "./graph.store";
 
-export interface CommentPreview {
-	id: string;
-	position: XYPosition;
-	nodes: Map<string, XYPosition>;
+export type CommentPreview =
+	| {
+			type: "move";
+			id: string;
+			position: XYPosition;
+			nodes: Map<string, XYPosition>;
+	  }
+	| { type: "resize"; id: string; width: number; height: number };
+
+function commentSize(comment: GraphComment, dx: number, dy: number) {
+	return {
+		width: Math.max(100, comment.width + dx),
+		height: Math.max(52, comment.height + dy),
+	};
 }
 
 interface CommentDrag {
+	type: CommentPreview["type"];
 	comment: GraphComment;
 	pointerId: number;
 	element: HTMLButtonElement;
@@ -66,6 +77,7 @@ export default function GraphComments({
 	function start(
 		event: PointerEvent<HTMLButtonElement>,
 		comment: GraphComment,
+		type: CommentPreview["type"],
 	) {
 		const state = useGraphStore.getState();
 		if (
@@ -79,19 +91,23 @@ export default function GraphComments({
 			return;
 		event.stopPropagation();
 		const origin = comment.position;
-		const nodes = getNodes().filter((node) => {
-			const { x, y } = node.position;
-			const width = node.measured?.width ?? node.width ?? 0;
-			const height = node.measured?.height ?? node.height ?? 0;
-			return (
-				x >= origin.x &&
-				y >= origin.y &&
-				x + width <= origin.x + comment.width &&
-				y + height <= origin.y + comment.height
-			);
-		});
+		const nodes =
+			type === "move"
+				? getNodes().filter((node) => {
+						const { x, y } = node.position;
+						const width = node.measured?.width ?? node.width ?? 0;
+						const height = node.measured?.height ?? node.height ?? 0;
+						return (
+							x >= origin.x &&
+							y >= origin.y &&
+							x + width <= origin.x + comment.width &&
+							y + height <= origin.y + comment.height
+						);
+					})
+				: [];
 		event.currentTarget.setPointerCapture(event.pointerId);
 		drag.current = {
+			type,
 			comment,
 			pointerId: event.pointerId,
 			element: event.currentTarget,
@@ -108,7 +124,14 @@ export default function GraphComments({
 		const cursor = screenToFlowPosition({ x: event.clientX, y: event.clientY });
 		const dx = cursor.x - current.start.x;
 		const dy = cursor.y - current.start.y;
+		if (current.type === "resize")
+			return {
+				type: "resize",
+				id: current.comment.id,
+				...commentSize(current.comment, dx, dy),
+			};
 		return {
+			type: "move",
 			id: current.comment.id,
 			position: {
 				x: current.comment.position.x + dx,
@@ -143,12 +166,21 @@ export default function GraphComments({
 		onPreview(next);
 		void useGraphStore
 			.getState()
-			.mutate({
-				type: "moveComment",
-				id: next.id,
-				position: next.position,
-				nodeIds: [...next.nodes.keys()],
-			})
+			.mutate(
+				next.type === "resize"
+					? {
+							type: "resizeComment",
+							id: next.id,
+							width: next.width,
+							height: next.height,
+						}
+					: {
+							type: "moveComment",
+							id: next.id,
+							position: next.position,
+							nodeIds: [...next.nodes.keys()],
+						},
+			)
 			.finally(() => {
 				if (pending.current) {
 					pending.current = false;
@@ -160,8 +192,10 @@ export default function GraphComments({
 	return (
 		<ViewportPortal>
 			{comments.map((comment) => {
+				const active = preview?.id === comment.id ? preview : null;
 				const position =
-					preview?.id === comment.id ? preview.position : comment.position;
+					active?.type === "move" ? active.position : comment.position;
+				const size = active?.type === "resize" ? active : comment;
 				return (
 					<div
 						key={comment.id}
@@ -169,8 +203,8 @@ export default function GraphComments({
 						style={{
 							left: position.x,
 							top: position.y,
-							width: comment.width,
-							height: comment.height,
+							width: size.width,
+							height: size.height,
 						}}
 					>
 						{editing === comment.id ? (
@@ -204,7 +238,7 @@ export default function GraphComments({
 								data-graph-comment={comment.id}
 								title="Drag to move · Double-click to rename"
 								className="nodrag nopan nokey pointer-events-auto h-7 max-w-full cursor-grab touch-none truncate rounded-tl-ui-2 rounded-br-ui-2 bg-ui-panel px-ui-2 text-left text-xs text-ui-muted hover:text-ui-foreground active:cursor-grabbing"
-								onPointerDown={(event) => start(event, comment)}
+								onPointerDown={(event) => start(event, comment, "move")}
 								onPointerMove={move}
 								onPointerUp={(event) => finish(event)}
 								onPointerCancel={(event) => finish(event, true)}
@@ -220,6 +254,43 @@ export default function GraphComments({
 								{comment.title}
 							</button>
 						)}
+						<button
+							type="button"
+							aria-label="Resize comment"
+							title="Drag to resize"
+							className="nodrag nopan nokey pointer-events-auto absolute bottom-0 right-0 flex size-4 cursor-nwse-resize touch-none items-center justify-center rounded-br-ui-2 text-ui-muted hover:bg-ui-panel hover:text-ui-foreground focus-visible:outline-ui-accent"
+							onPointerDown={(event) => start(event, comment, "resize")}
+							onPointerMove={move}
+							onPointerUp={(event) => finish(event)}
+							onPointerCancel={(event) => finish(event, true)}
+							onLostPointerCapture={(event) => finish(event, true)}
+							onKeyDown={(event) => {
+								const dx =
+									event.key === "ArrowLeft"
+										? -8
+										: event.key === "ArrowRight"
+											? 8
+											: 0;
+								const dy =
+									event.key === "ArrowUp"
+										? -8
+										: event.key === "ArrowDown"
+											? 8
+											: 0;
+								if ((!dx && !dy) || drag.current || pending.current) return;
+								event.preventDefault();
+								void useGraphStore.getState().mutate({
+									type: "resizeComment",
+									id: comment.id,
+									...commentSize(comment, dx, dy),
+								});
+							}}
+						>
+							<span
+								aria-hidden="true"
+								className="size-2 border-b border-r border-current"
+							/>
+						</button>
 					</div>
 				);
 			})}

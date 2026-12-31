@@ -95,6 +95,7 @@ export type GraphAction =
 	| { type: "addComment"; comment: GraphComment }
 	| { type: "renameComment"; id: string; title: string }
 	| { type: "moveComment"; id: string; position: XYPosition; nodeIds: string[] }
+	| { type: "resizeComment"; id: string; width: number; height: number }
 	| { type: "removeComment"; id: string }
 	| { type: "moveNodes"; nodes: Pick<NodeInstance, "id" | "position">[] }
 	| { type: "setValue"; nodeId: string; portId: string; value: PinValue }

@@ -73,12 +73,13 @@ export default function GraphEditor() {
 	const { cutting, handlers } = useWireCutting();
 	const graphId = useGraphStore((state) => state.graphId);
 	const nodes = useGraphStore((state) => state.nodes);
-	const visibleNodes = commentPreview
-		? nodes.map((node) => {
-				const position = commentPreview.nodes.get(node.id);
-				return position ? { ...node, position } : node;
-			})
-		: nodes;
+	const visibleNodes =
+		commentPreview?.type === "move"
+			? nodes.map((node) => {
+					const position = commentPreview.nodes.get(node.id);
+					return position ? { ...node, position } : node;
+				})
+			: nodes;
 	const edges = useGraphStore((state) => state.edges);
 	const onNodesChange = useGraphStore((state) => state.onNodesChange);
 	const onEdgesChange = useGraphStore((state) => state.onEdgesChange);

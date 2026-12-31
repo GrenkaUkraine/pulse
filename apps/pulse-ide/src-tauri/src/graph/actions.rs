@@ -110,6 +110,11 @@ pub(crate) enum GraphAction {
         position: NodePosition,
         node_ids: HashSet<Uuid>,
     },
+    ResizeComment {
+        id: Uuid,
+        width: f32,
+        height: f32,
+    },
     RemoveComment {
         id: Uuid,
     },
@@ -162,6 +167,7 @@ impl GraphAction {
                 | Self::AddComment { .. }
                 | Self::RenameComment { .. }
                 | Self::MoveComment { .. }
+                | Self::ResizeComment { .. }
                 | Self::RemoveComment { .. }
                 | Self::AddWirePoint { .. }
                 | Self::MoveWirePoint { .. }
@@ -310,6 +316,9 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
             node_ids,
         } => graph
             .move_comment(id, position, &node_ids)
+            .map_err(|error| error.to_string())?,
+        GraphAction::ResizeComment { id, width, height } => graph
+            .resize_comment(id, width, height)
             .map_err(|error| error.to_string())?,
         GraphAction::RemoveComment { id } => graph.remove_comment(id),
         GraphAction::MoveNodes { nodes } => {
