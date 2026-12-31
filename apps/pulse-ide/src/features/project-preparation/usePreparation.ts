@@ -1,6 +1,9 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
-import type { TaskSnapshot } from "../../shared/types/task.types";
+import {
+	isOlderTaskSnapshot,
+	type TaskSnapshot,
+} from "../../shared/types/task.types";
 import {
 	cancelProjectPreparation,
 	startProjectPreparation,
@@ -11,16 +14,9 @@ export function usePreparation() {
 	const [error, setError] = useState<string | null>(null);
 	const [retrying, setRetrying] = useState(false);
 	const accept = useCallback((next: TaskSnapshot) => {
-		setSnapshot((current) => {
-			if (
-				current &&
-				(current.generation > next.generation ||
-					(current.generation === next.generation &&
-						current.sequence > next.sequence))
-			)
-				return current;
-			return next;
-		});
+		setSnapshot((current) =>
+			isOlderTaskSnapshot(next, current) ? current : next,
+		);
 	}, []);
 
 	useEffect(() => {

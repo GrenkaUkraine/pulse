@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import {
+	isOlderTaskSnapshot,
 	isTaskRunning,
 	type TaskSnapshot,
 } from "../../shared/types/task.types";
@@ -49,13 +50,7 @@ export const useBuildStore = create<BuildState>((set, get) => ({
 		const kind = snapshot.kind;
 		set((state) => {
 			const current = state.snapshot;
-			if (
-				current &&
-				(current.generation > snapshot.generation ||
-					(current.generation === snapshot.generation &&
-						current.sequence > snapshot.sequence))
-			)
-				return state;
+			if (isOlderTaskSnapshot(snapshot, current)) return state;
 			return {
 				snapshot,
 				kind,

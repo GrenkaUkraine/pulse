@@ -24,3 +24,15 @@ export interface TaskSnapshot {
 export function isTaskRunning(snapshot: TaskSnapshot | null): boolean {
 	return snapshot?.status === "running" || snapshot?.status === "cancelling";
 }
+
+export function isOlderTaskSnapshot(
+	next: TaskSnapshot,
+	current: TaskSnapshot | null,
+): boolean {
+	return (
+		current !== null &&
+		(next.generation < current.generation ||
+			(next.generation === current.generation &&
+				next.sequence < current.sequence))
+	);
+}
