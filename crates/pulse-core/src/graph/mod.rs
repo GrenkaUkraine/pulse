@@ -12,7 +12,7 @@ use crate::{
     error::Error,
     node::Node,
     non_empty_string::NonEmptyString,
-    project::{PinMode, ProjectSettings},
+    project::{PinMode, ProjectFolder, ProjectSettings},
     variable::Variable,
 };
 use ::serde::Serialize;
@@ -63,6 +63,23 @@ impl Graph {
 
     pub fn project(&self) -> &ProjectSettings {
         &self.project
+    }
+
+    pub fn set_project_folders(&mut self, folders: Vec<ProjectFolder>) -> Result<(), Error> {
+        self.project.set_folders(folders)
+    }
+
+    pub fn add_project_folder(&mut self, folder: ProjectFolder) -> Result<(), Error> {
+        self.project.add_folder(folder)
+    }
+
+    pub fn rename_project_folder(&mut self, id: Uuid, name: String) -> Result<(), Error> {
+        self.project.update_folder(id, |folder| folder.name = name)
+    }
+
+    pub fn move_project_folder(&mut self, id: Uuid, parent_id: Option<Uuid>) -> Result<(), Error> {
+        self.project
+            .update_folder(id, |folder| folder.parent_id = parent_id)
     }
 
     pub fn set_project_name(&mut self, name: String) -> Result<(), Error> {

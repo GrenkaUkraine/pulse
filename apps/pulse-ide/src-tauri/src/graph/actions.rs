@@ -4,7 +4,7 @@ use pulse_core::{
     graph::{Graph, GraphComment},
     node::{Node, NodePosition},
     port::PortDirection,
-    project::PinMode,
+    project::{PinMode, ProjectFolder},
     variable::{Variable, VariableOperation, VariableStorage, VariableType},
 };
 use pulse_nodes::catalog;
@@ -71,6 +71,17 @@ pub(crate) enum GraphAction {
     SetPinName {
         pin: String,
         name: String,
+    },
+    AddProjectFolder {
+        folder: ProjectFolder,
+    },
+    RenameProjectFolder {
+        id: Uuid,
+        name: String,
+    },
+    MoveProjectFolder {
+        id: Uuid,
+        parent_id: Option<Uuid>,
     },
     SetProjectName {
         name: String,
@@ -174,6 +185,9 @@ impl GraphAction {
                 | Self::RemoveWirePoint { .. }
                 | Self::SetLabel { .. }
                 | Self::SetPinName { .. }
+                | Self::AddProjectFolder { .. }
+                | Self::RenameProjectFolder { .. }
+                | Self::MoveProjectFolder { .. }
                 | Self::SetProjectName { .. }
         )
     }
@@ -266,6 +280,15 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
         }
         GraphAction::SetPinName { pin, name } => graph
             .set_pin_name(&pin, name)
+            .map_err(|error| error.to_string())?,
+        GraphAction::AddProjectFolder { folder } => graph
+            .add_project_folder(folder)
+            .map_err(|error| error.to_string())?,
+        GraphAction::RenameProjectFolder { id, name } => graph
+            .rename_project_folder(id, name)
+            .map_err(|error| error.to_string())?,
+        GraphAction::MoveProjectFolder { id, parent_id } => graph
+            .move_project_folder(id, parent_id)
             .map_err(|error| error.to_string())?,
         GraphAction::SetProjectName { name } => graph
             .set_project_name(name)

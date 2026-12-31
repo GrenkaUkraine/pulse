@@ -1,3 +1,7 @@
+mod folders;
+
+pub use folders::{ProjectFolder, ProjectFolderSection};
+
 use crate::{
     board::{self, BoardDefinition},
     error::Error,
@@ -32,6 +36,8 @@ pub struct ProjectSettings {
     pins: BTreeMap<String, ProjectPin>,
     #[serde(default)]
     serial_baud_rate: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    folders: Vec<ProjectFolder>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -46,6 +52,7 @@ impl Default for ProjectSettings {
             board_id: board::arduino_uno().id.clone(),
             pins: BTreeMap::new(),
             serial_baud_rate: None,
+            folders: Vec::new(),
         }
     }
 }
@@ -59,6 +66,7 @@ impl ProjectSettings {
             board_id: board_id.to_owned(),
             pins: BTreeMap::new(),
             serial_baud_rate: None,
+            folders: Vec::new(),
         })
     }
 
@@ -162,6 +170,7 @@ impl ProjectSettings {
         if self.serial_baud_rate == Some(0) {
             return Err(Error::InvalidBaudRate.to_string());
         }
+        folders::validate(&self.folders).map_err(|error| error.to_string())?;
         for (pin, settings) in &self.pins {
             self.check_pin(pin, settings.mode)
                 .map_err(|error| error.to_string())?;

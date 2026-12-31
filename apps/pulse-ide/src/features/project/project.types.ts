@@ -10,6 +10,15 @@ export interface BoardPin {
 	mode: PinMode;
 }
 
+export type ProjectFolderSection = "functions" | "events";
+
+export interface ProjectFolder {
+	id: string;
+	section: ProjectFolderSection;
+	parentId: string | null;
+	name: string;
+}
+
 export interface ProjectSettings {
 	name: string;
 	boardId: string;
@@ -17,6 +26,7 @@ export interface ProjectSettings {
 	serialBaudRate: number | null;
 	defaultSerialBaudRate: number;
 	pins: BoardPin[];
+	folders: ProjectFolder[];
 }
 
 export const pinModeLabels: Record<PinMode, string> = {

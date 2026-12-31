@@ -2,7 +2,7 @@ use crate::graph::{GraphConnection, NodeInstance};
 use pulse_core::variable::Variable;
 use pulse_core::{
     graph::{Graph, GraphComment},
-    project::ProjectPin,
+    project::{ProjectFolder, ProjectPin},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -19,6 +19,8 @@ pub(super) struct ProjectFile {
     pins: BTreeMap<String, ProjectPin>,
     #[serde(default)]
     variables: Vec<Variable>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    folders: Vec<ProjectFolder>,
     graph: ProjectGraph,
 }
 
@@ -45,6 +47,7 @@ impl From<&Graph> for ProjectFile {
                 .map(|(id, pin)| (id.to_owned(), pin.clone()))
                 .collect(),
             variables: graph.variables().to_vec(),
+            folders: graph.project().folders().to_vec(),
             graph: ProjectGraph {
                 id: graph.id(),
                 nodes: NodeInstance::from_graph(graph),
@@ -74,6 +77,9 @@ impl ProjectFile {
                 .add_variable(variable)
                 .map_err(|error| error.to_string())?;
         }
+        graph
+            .set_project_folders(self.folders)
+            .map_err(|error| error.to_string())?;
         let board = graph.project().board().expect("valid project board");
         for (id, pin) in self.pins {
             if pin.name.as_ref().is_some_and(|name| name.trim().is_empty()) {

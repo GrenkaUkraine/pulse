@@ -2,7 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Edge, XYPosition } from "@xyflow/react";
 import type { GraphDiagnostic } from "../diagnostics/diagnostics.types";
 import type { PinType } from "../node-catalog/catalog.api";
-import type { PinMode, ProjectSettings } from "../project/project.types";
+import type {
+	PinMode,
+	ProjectFolder,
+	ProjectSettings,
+} from "../project/project.types";
 import type {
 	VariableDefinition,
 	VariableOperation,
@@ -80,6 +84,9 @@ export type GraphAction =
 	| { type: "rebindVariableNode"; nodeId: string; variableId: string }
 	| { type: "setSerialBaudRate"; baudRate: number | null }
 	| { type: "setPinName"; pin: string; name: string }
+	| { type: "addProjectFolder"; folder: ProjectFolder }
+	| { type: "renameProjectFolder"; id: string; name: string }
+	| { type: "moveProjectFolder"; id: string; parentId: string | null }
 	| { type: "setProjectName"; name: string }
 	| { type: "setPinMode"; pin: string; mode: PinMode }
 	| { type: "setLabel"; nodeId: string; label: string }

@@ -6,6 +6,7 @@ use uuid::Uuid;
 pub enum Error {
     InvalidVariable(String),
     InvalidPinGroup(String),
+    InvalidProjectFolder(String),
     InvalidNodePosition,
     InvalidWireRoute,
     InvalidCommentBounds,
@@ -36,9 +37,9 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidVariable(message) | Self::InvalidPinGroup(message) => {
-                formatter.write_str(message)
-            }
+            Self::InvalidVariable(message)
+            | Self::InvalidPinGroup(message)
+            | Self::InvalidProjectFolder(message) => formatter.write_str(message),
             Self::InvalidNodePosition => {
                 formatter.write_str("Node coordinates must be finite numbers")
             }

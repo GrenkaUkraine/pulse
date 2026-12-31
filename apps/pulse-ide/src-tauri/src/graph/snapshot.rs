@@ -5,7 +5,7 @@ use super::{
 use crate::ipc_value::{IpcValue, IpcVariable};
 use pulse_core::{
     graph::{Graph, GraphComment},
-    project::PinMode,
+    project::{PinMode, ProjectFolder},
 };
 use serde::Serialize;
 use std::path::PathBuf;
@@ -37,6 +37,7 @@ pub(crate) struct ProjectSnapshot {
     pins: Vec<BoardPin>,
     serial_baud_rate: Option<u32>,
     default_serial_baud_rate: u32,
+    folders: Vec<ProjectFolder>,
 }
 
 #[derive(Serialize)]
@@ -74,6 +75,7 @@ impl From<&Graph> for GraphSnapshot {
                 board_name: &board.name,
                 serial_baud_rate: graph.project().serial_baud_rate(),
                 default_serial_baud_rate: board.serial.baud_rate,
+                folders: graph.project().folders().to_vec(),
                 pins: board
                     .pins
                     .iter()
