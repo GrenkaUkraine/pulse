@@ -6,9 +6,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const CONFIG_PATH: &str = "platformio.ini";
-const MAIN_PATH: &str = "src/main.cpp";
-
 pub fn render_project_files(graph: &Graph) -> Result<BTreeMap<String, String>, String> {
     let board = graph
         .project()
@@ -49,37 +46,33 @@ framework = {}
     for name in files.keys() {
         validate_module_path(name)?;
     }
-    files.insert(CONFIG_PATH.to_owned(), config);
-    files.insert(MAIN_PATH.to_owned(), generated.source);
+    files.insert("platformio.ini".to_owned(), config);
+    files.insert("src/main.cpp".to_owned(), generated.source);
     Ok(files)
 }
 
 pub(crate) fn generate(task: &Task, graph: &Graph, project_path: &Path) -> Result<PathBuf, String> {
     task.stage("Project files", "Generating PlatformIO project files...")?;
-    let mut files = render_project_files(graph)?;
+    let files = render_project_files(graph)?;
     let root = project_path
         .parent()
         .ok_or_else(|| "Project folder is unavailable".to_owned())?
         .join(".pulse")
         .join("build");
-    let config = files
-        .remove(CONFIG_PATH)
-        .expect("generated PlatformIO config");
-    let main = files.remove(MAIN_PATH).expect("generated main source");
     task.check()?;
-    fs::create_dir_all(root.join("src")).map_err(|error| error.to_string())?;
-    fs::write(root.join(CONFIG_PATH), config)
-        .map_err(|error| format!("Cannot write platformio.ini: {error}"))?;
-    fs::write(root.join(MAIN_PATH), main)
-        .map_err(|error| format!("Cannot write main.cpp: {error}"))?;
-    export_module_files(&root, &files)?;
+    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+    export_project_files(&root, &files)?;
     task.log(format!("Workspace: {}", root.display()));
     Ok(root)
 }
 
+fn is_module_output(relative: &str) -> bool {
+    relative.starts_with("include/pulse/") || relative.starts_with("src/pulse_generated/")
+}
+
 fn validate_module_path(relative: &str) -> Result<(), String> {
     use std::path::Component;
-    if !(relative.starts_with("include/pulse/") || relative.starts_with("src/pulse_generated/"))
+    if !is_module_output(relative)
         || relative.contains(['\\', '\n', '\r'])
         || Path::new(relative)
             .components()
@@ -114,7 +107,7 @@ fn managed_module_path(root: &Path, relative: &str) -> Result<PathBuf, String> {
     }
     Ok(path)
 }
-fn export_module_files(root: &Path, files: &BTreeMap<String, String>) -> Result<(), String> {
+fn export_project_files(root: &Path, files: &BTreeMap<String, String>) -> Result<(), String> {
     let manifest = root.join(".pulse-generated-files");
     let old = match fs::read_to_string(&manifest) {
         Ok(data) => data,
@@ -123,7 +116,14 @@ fn export_module_files(root: &Path, files: &BTreeMap<String, String>) -> Result<
     };
     let paths = files
         .iter()
-        .map(|(name, content)| Ok((managed_module_path(root, name)?, content)))
+        .map(|(name, content)| {
+            let path = if is_module_output(name) {
+                managed_module_path(root, name)?
+            } else {
+                root.join(name)
+            };
+            Ok((name, path, content))
+        })
         .collect::<Result<Vec<_>, String>>()?;
     let obsolete = old
         .lines()
@@ -137,15 +137,16 @@ fn export_module_files(root: &Path, files: &BTreeMap<String, String>) -> Result<
             Err(error) => return Err(error.to_string()),
         }
     }
-    for (path, content) in paths {
-        fs::create_dir_all(path.parent().expect("module parent"))
-            .map_err(|error| error.to_string())?;
-        fs::write(path, content).map_err(|error| error.to_string())?;
+    for (name, path, content) in paths {
+        fs::create_dir_all(path.parent().expect("generated file parent"))
+            .map_err(|error| format!("Cannot create folder for {name}: {error}"))?;
+        fs::write(path, content).map_err(|error| format!("Cannot write {name}: {error}"))?;
     }
     fs::write(
         manifest,
         files
             .keys()
+            .filter(|name| is_module_output(name))
             .map(|name| format!("{name}\n"))
             .collect::<String>(),
     )
