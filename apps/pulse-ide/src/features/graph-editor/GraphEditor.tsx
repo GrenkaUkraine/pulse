@@ -7,6 +7,7 @@ import {
 	type NodeTypes,
 	type OnConnectEnd,
 	ReactFlow,
+	useNodesInitialized,
 	useReactFlow,
 	useStoreApi,
 	ViewportPortal,
@@ -34,6 +35,7 @@ import GraphControls from "./GraphControls";
 import GraphMiniMap from "./GraphMiniMap";
 import type { NewNodeConnection } from "./graph.api";
 import { useGraphStore } from "./graph.store";
+import { focusGraphNodes, type GraphFocusRequest } from "./graph-focus";
 import NodeCreationMenu, { type NodeCreationRequest } from "./NodeCreationMenu";
 import PulseConnectionLine, {
 	PulseConnectionPath,
@@ -53,7 +55,13 @@ const nodeCommands = [
 	{ id: "delete", label: "Delete" },
 ] as const;
 
-export default function GraphEditor() {
+export default function GraphEditor({
+	focusRequest,
+	onFocusHandled,
+}: {
+	focusRequest: GraphFocusRequest | null;
+	onFocusHandled: (request: GraphFocusRequest) => void;
+}) {
 	const [miniMapOpen, setMiniMapOpen] = useState(true);
 	const [commentPreview, setCommentPreview] = useState<CommentPreview | null>(
 		null,
@@ -68,7 +76,9 @@ export default function GraphEditor() {
 		position: XYPosition;
 	} | null>(null);
 	const graphSurface = useRef<HTMLDivElement>(null);
-	const { getNodesBounds, screenToFlowPosition } = useReactFlow();
+	const { fitView, getNodesBounds, screenToFlowPosition, viewportInitialized } =
+		useReactFlow();
+	const nodesInitialized = useNodesInitialized();
 	const flow = useStoreApi();
 	const { cutting, handlers } = useWireCutting();
 	const graphId = useGraphStore(
@@ -94,6 +104,41 @@ export default function GraphEditor() {
 	useEffect(() => {
 		void loadGraph();
 	}, [loadGraph]);
+
+	useEffect(() => {
+		if (!focusRequest || status !== "ready") return;
+		if (focusRequest.graphId !== graphId || !nodes.length) {
+			onFocusHandled(focusRequest);
+			return;
+		}
+		if (!nodesInitialized || !viewportInitialized) return;
+		const frame = requestAnimationFrame(() => {
+			const current = useGraphStore.getState();
+			if (
+				(current.activeRoutine ?? current.graphId) !== focusRequest.graphId ||
+				current.status !== "ready" ||
+				current.openingProject ||
+				current.transitioning
+			) {
+				onFocusHandled(focusRequest);
+				return;
+			}
+			if (!focusGraphNodes(focusRequest.nodeIds, fitView)) {
+				void fitView({ padding: 0.2, duration: 200 });
+			}
+			onFocusHandled(focusRequest);
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [
+		fitView,
+		focusRequest,
+		graphId,
+		nodes.length,
+		nodesInitialized,
+		onFocusHandled,
+		status,
+		viewportInitialized,
+	]);
 
 	const canConnect = useCallback(
 		(connection: Connection | Edge) =>

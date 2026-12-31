@@ -1,11 +1,13 @@
 import { ReactFlowProvider } from "@xyflow/react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
+import type { GraphDiagnostic } from "../features/diagnostics/diagnostics.types";
 import GraphEditor from "../features/graph-editor/GraphEditor";
 import {
 	selectActiveRoutine,
 	useGraphStore,
 } from "../features/graph-editor/graph.store";
+import type { GraphFocusRequest } from "../features/graph-editor/graph-focus";
 import Inspector from "../features/graph-editor/Inspector/Inspector";
 import NodePalette from "../features/node-catalog/NodePalette";
 import OutputPanel from "../features/output/OutputPanel";
@@ -42,6 +44,12 @@ export default function WorkbenchLayout({
 	const graphId = useGraphStore((state) => state.graphId);
 	const openRoutine = useGraphStore((state) => state.openRoutine);
 	const active = useGraphStore(selectActiveRoutine);
+	const [focusRequest, setFocusRequest] = useState<GraphFocusRequest | null>(
+		null,
+	);
+	const clearFocusRequest = useCallback((request: GraphFocusRequest) => {
+		setFocusRequest((current) => (current === request ? null : current));
+	}, []);
 	const [showGenerated, setShowGenerated] = useState(false);
 	const [selectedFile, setSelectedFile] = useState<{
 		graphId: string;
@@ -62,6 +70,34 @@ export default function WorkbenchLayout({
 			file?.graphId === graphId && file?.routineId === active?.id ? file : null,
 		);
 	}, [active?.id, graphId]);
+
+	async function showDiagnostic(diagnostic: GraphDiagnostic) {
+		const initial = useGraphStore.getState();
+		if (
+			!initial.graphId ||
+			initial.transitioning ||
+			initial.status !== "ready" ||
+			initial.saving
+		)
+			return;
+		const routineId =
+			diagnostic.graphId === initial.graphId ? null : diagnostic.graphId;
+		if (routineId && !initial.routines.some(({ id }) => id === routineId))
+			return;
+		if (routineId !== initial.activeRoutine && !(await openRoutine(routineId)))
+			return;
+		const current = useGraphStore.getState();
+		if (
+			current.graphId !== initial.graphId ||
+			current.activeRoutine !== routineId
+		)
+			return;
+		setSelectedFile(null);
+		setFocusRequest({
+			graphId: diagnostic.graphId,
+			nodeIds: diagnostic.nodeIds,
+		});
+	}
 
 	return (
 		<ReactFlowProvider>
@@ -89,6 +125,7 @@ export default function WorkbenchLayout({
 											activePath={activePath}
 											onOpenGraph={(id) => {
 												setSelectedFile(null);
+												setFocusRequest(null);
 												void openRoutine(id);
 											}}
 											onOpenFile={(path) => {
@@ -126,7 +163,10 @@ export default function WorkbenchLayout({
 										</div>
 									)}
 									<div className="min-h-0 flex-1">
-										<GraphEditor />
+										<GraphEditor
+											focusRequest={focusRequest}
+											onFocusHandled={clearFocusRequest}
+										/>
 									</div>
 								</div>
 								{activePath !== null && (
@@ -165,7 +205,11 @@ export default function WorkbenchLayout({
 							minSize="100px"
 							maxSize="60%"
 						>
-							<OutputPanel />
+							<OutputPanel
+								onSelectDiagnostic={(diagnostic) =>
+									void showDiagnostic(diagnostic)
+								}
+							/>
 						</Panel>
 					</>
 				)}

@@ -19,7 +19,7 @@ pub fn generate_project_with_registry(
     let board = context.board;
     context.prepare()?;
     let routines =
-        super::routines::render(graph, registry).map_err(|mut errors| errors.remove(0))?;
+        super::routines::render(graph, registry).map_err(|mut errors| errors.remove(0).error)?;
     context
         .used_modules
         .extend(routines.modules.iter().cloned());

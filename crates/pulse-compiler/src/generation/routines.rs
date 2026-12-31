@@ -1,5 +1,8 @@
 use super::{execution::chain, project::local_declarations};
-use crate::{Registry, analysis::Analysis, context::Context, error::Error, validation};
+use crate::{
+    Registry, analysis::Analysis, context::Context, diagnostics::Diagnostic, error::Error,
+    validation,
+};
 use pulse_core::graph::{Graph, Routine, RoutinePortNode};
 use pulse_nodes::routines::{cpp_type, result_fields, result_type, symbol};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -16,7 +19,7 @@ pub(crate) struct Routines {
     pub modules: BTreeSet<String>,
 }
 
-pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, Vec<Error>> {
+pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, Vec<Diagnostic>> {
     let mut output = Routines::default();
     let mut function_declarations = BTreeSet::new();
     let mut errors = Vec::new();
@@ -26,10 +29,14 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
         if !signature.is_callable() {
             continue;
         }
+        let report = |error| Diagnostic {
+            graph_id: routine.graph.id(),
+            error,
+        };
         let (analysis, inputs, result) = match analyze(routine, project, registry) {
             Ok(analyzed) => analyzed,
             Err(invalid) => {
-                errors.extend(invalid);
+                errors.extend(invalid.into_iter().map(report));
                 continue;
             }
         };
@@ -47,7 +54,7 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
         let mut context = match Context::new(analysis) {
             Ok(context) => context,
             Err(error) => {
-                errors.push(error);
+                errors.push(report(error));
                 continue;
             }
         };
@@ -72,7 +79,7 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
             context.variable_names = crate::symbols::variable_names(project.variables());
         }
         if let Err(error) = context.prepare() {
-            errors.push(error);
+            errors.push(report(error));
             continue;
         }
         let body = if let Some(result) = result {
@@ -88,7 +95,7 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
         let body = match body {
             Ok(body) => body,
             Err(error) => {
-                errors.push(error);
+                errors.push(report(error));
                 continue;
             }
         };
@@ -120,10 +127,13 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
         }
         output.modules.extend(context.used_modules);
     }
-    if let Some(node_id) = find_cycle(&calls) {
-        errors.push(Error::InvalidCodegen {
-            node_id,
-            message: "Functions and events cannot call each other in a cycle".to_owned(),
+    if let Some((graph_id, node_id)) = find_cycle(&calls) {
+        errors.push(Diagnostic {
+            graph_id,
+            error: Error::InvalidCodegen {
+                node_id,
+                message: "Functions and events cannot call each other in a cycle".to_owned(),
+            },
         });
     }
     if !errors.is_empty() {
@@ -207,22 +217,22 @@ fn analyze<'a>(
     Ok((analysis, inputs, Some(result)))
 }
 
-fn find_cycle(calls: &BTreeMap<Uuid, Vec<(Uuid, Uuid)>>) -> Option<Uuid> {
+fn find_cycle(calls: &BTreeMap<Uuid, Vec<(Uuid, Uuid)>>) -> Option<(Uuid, Uuid)> {
     let mut visited = HashSet::new();
     let mut visiting = HashSet::new();
     for &root in calls.keys() {
-        let mut stack = vec![(root, root, false)];
-        while let Some((id, calling_node, leaving)) = stack.pop() {
+        let mut stack = vec![(root, None, false)];
+        while let Some((id, caller, leaving)) = stack.pop() {
             if leaving {
                 visiting.remove(&id);
                 visited.insert(id);
             } else if !visited.contains(&id) {
                 if !visiting.insert(id) {
-                    return Some(calling_node);
+                    return caller;
                 }
-                stack.push((id, calling_node, true));
+                stack.push((id, caller, true));
                 for &(target, node_id) in calls.get(&id).into_iter().flatten() {
-                    stack.push((target, node_id, false));
+                    stack.push((target, Some((id, node_id)), false));
                 }
             }
         }

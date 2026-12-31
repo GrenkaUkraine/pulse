@@ -1,13 +1,20 @@
 import { Badge, Text } from "@radix-ui/themes";
-import { useReactFlow } from "@xyflow/react";
 import { useGraphStore } from "../graph-editor/graph.store";
-import { focusGraphNodes } from "../graph-editor/graph-focus";
 import DiagnosticItem from "./DiagnosticItem";
+import type { GraphDiagnostic } from "./diagnostics.types";
 
-export default function ErrorsPanel() {
+export default function ErrorsPanel({
+	onSelect,
+}: {
+	onSelect: (diagnostic: GraphDiagnostic) => void;
+}) {
 	const diagnostics = useGraphStore((state) => state.diagnostics);
 	const nodes = useGraphStore((state) => state.nodes);
-	const { fitView } = useReactFlow();
+	const projectId = useGraphStore((state) => state.graphId);
+	const activeGraphId = useGraphStore(
+		(state) => state.activeRoutine ?? state.graphId,
+	);
+	const routines = useGraphStore((state) => state.routines);
 	return (
 		<>
 			<div className="flex shrink-0 items-center gap-ui-3 px-ui-3 h-12">
@@ -23,32 +30,37 @@ export default function ErrorsPanel() {
 					<p className="p-ui-3 text-xs text-ui-muted">No errors.</p>
 				)}
 				{diagnostics.map((diagnostic) => {
-					const affected = nodes.filter((node) =>
-						diagnostic.nodeIds.includes(node.id),
+					const active = diagnostic.graphId === activeGraphId;
+					const affected = active
+						? diagnostic.nodeIds.flatMap((id) => {
+								const node = nodes.find((item) => item.id === id);
+								return node ? [node] : [];
+							})
+						: [];
+					const primary = affected.find(
+						({ id }) => id === diagnostic.nodeIds[0],
 					);
-					const primary = nodes.find(
-						(node) => node.id === diagnostic.nodeIds[0],
-					);
+					const routine = routines.find(({ id }) => id === diagnostic.graphId);
+					const graphTitle =
+						diagnostic.graphId === projectId ? "Main Graph" : routine?.name;
 					const port = primary?.data.pins.find(
 						(pin) => pin.id === diagnostic.portId,
 					);
 					return (
 						<DiagnosticItem
-							key={`${diagnostic.code}:${diagnostic.nodeIds.join(",")}:${diagnostic.portId ?? ""}`}
+							key={`${diagnostic.graphId}:${diagnostic.code}:${diagnostic.nodeIds.join(",")}:${diagnostic.portId ?? ""}`}
 							diagnostic={diagnostic}
 							nodeTitle={
-								affected.map((node) => node.data.title).join(" / ") || "Project"
+								[graphTitle, ...affected.map((node) => node.data.title)]
+									.filter(Boolean)
+									.join(" / ") || "Project"
 							}
-							portTitle={port?.title ?? diagnostic.portId ?? undefined}
-							onSelect={
-								affected.length
-									? () =>
-											focusGraphNodes(
-												affected.map((node) => node.id),
-												fitView,
-											)
+							portTitle={
+								primary
+									? (port?.title ?? diagnostic.portId ?? undefined)
 									: undefined
 							}
+							onSelect={graphTitle ? () => onSelect(diagnostic) : undefined}
 						/>
 					);
 				})}

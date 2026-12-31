@@ -25,8 +25,11 @@ export function snapshotState(
 	const variablesById = new Map(
 		snapshot.variables.map((variable) => [variable.id, variable]),
 	);
+	const scopeId = snapshot.activeRoutine ?? snapshot.id;
 	const errorNodeIds = new Set(
-		snapshot.diagnostics.flatMap((diagnostic) => diagnostic.nodeIds),
+		snapshot.diagnostics
+			.filter((diagnostic) => diagnostic.graphId === scopeId)
+			.flatMap((diagnostic) => diagnostic.nodeIds),
 	);
 	const existingNodes = new Map(previous.nodes.map((node) => [node.id, node]));
 	const existingEdges = new Map(previous.edges.map((edge) => [edge.id, edge]));
