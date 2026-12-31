@@ -1,7 +1,7 @@
 use crate::definition::{ControlKind, NodeCategory, NodeDefinition, NodeKind, PortDefinition};
 use pulse_core::{
     port::PortKind,
-    variable::{VariableOperation, parse_type, ports},
+    variable::{VariableOperation, VariableType, parse_type, ports},
 };
 
 pub fn definition(id: &str) -> Option<NodeDefinition> {
@@ -40,11 +40,11 @@ pub fn definition(id: &str) -> Option<NodeDefinition> {
                     direction: port.direction().clone(),
                     data_type: port.data_type().cloned(),
                     default_value: (data && !get).then(|| data_type.default_value()),
-                    control: (data && !get).then_some(match data_type.id() {
-                        "boolean" => ControlKind::Checkbox,
-                        "int" => ControlKind::Integer,
-                        "float" => ControlKind::Decimal,
-                        _ => ControlKind::Text,
+                    control: (data && !get).then_some(match data_type {
+                        VariableType::Boolean => ControlKind::Checkbox,
+                        VariableType::Int => ControlKind::Integer,
+                        VariableType::Float => ControlKind::Decimal,
+                        VariableType::String => ControlKind::Text,
                     }),
                     show_control: data && !get,
                     max_connections: port.max_connections(),
@@ -56,11 +56,11 @@ pub fn definition(id: &str) -> Option<NodeDefinition> {
         codegen: pulse_codegen::CodegenSpec {
             provider: "pulse.variable".to_owned(),
             config: {
-                let data_type = match data_type.id() {
-                    "boolean" => "boolean",
-                    "int" => "int64",
-                    "float" => "float",
-                    _ => "string",
+                let data_type = match data_type {
+                    VariableType::Boolean => "boolean",
+                    VariableType::Int => "int64",
+                    VariableType::Float => "float",
+                    VariableType::String => "string",
                 };
                 let mut config = serde_json::json!({ "operation": if get { "get" } else { "set" }, "type": data_type, "port": "value" });
                 if !get {
