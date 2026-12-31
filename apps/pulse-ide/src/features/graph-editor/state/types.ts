@@ -1,4 +1,4 @@
-import type { Edge, EdgeChange, NodeChange } from "@xyflow/react";
+import type { EdgeChange, NodeChange } from "@xyflow/react";
 import type { StoreApi } from "zustand";
 import type { GraphDiagnostic } from "../../diagnostics/diagnostics.types";
 import type { ProjectSettings } from "../../project/project.types";
@@ -49,7 +49,7 @@ export interface GraphSession {
 	latestSnapshot: GraphSnapshot | undefined;
 	queuedRequests: number;
 	failedRequests: number;
-	pendingConnections: Map<number, Edge>;
+	pendingConnections: Map<number, PulseEdgeType>;
 	confirmedIds: Map<string, string>;
 	pendingPositions: Map<
 		string,

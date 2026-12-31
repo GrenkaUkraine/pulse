@@ -1,0 +1,7 @@
+{
+	"boolean": { "title": "Boolean", "color": "var(--red-10)" },
+	"int": { "title": "Integer", "color": "var(--blue-10)" },
+	"float": { "title": "Float", "color": "var(--cyan-10)" },
+	"string": { "title": "String", "color": "var(--pink-10)" },
+	"pin": { "title": "Pin", "color": "var(--violet-10)" }
+}

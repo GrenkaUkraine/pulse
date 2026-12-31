@@ -107,10 +107,17 @@ impl From<PortDefinition> for CatalogPin {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NodeCatalog {
+    definitions: Vec<CatalogEntry>,
+    data_types: &'static catalog::StandardTypes,
+}
+
 #[tauri::command]
-pub(crate) fn get_node_catalog(state: State<'_, GraphState>) -> Result<Vec<CatalogEntry>, String> {
+pub(crate) fn get_node_catalog(state: State<'_, GraphState>) -> Result<NodeCatalog, String> {
     let board = state.board()?;
-    Ok(catalog::definitions()
+    let definitions = catalog::definitions()
         .filter(|definition| {
             definition
                 .requirements
@@ -118,7 +125,11 @@ pub(crate) fn get_node_catalog(state: State<'_, GraphState>) -> Result<Vec<Catal
                 .is_none_or(|requirements| requirements.matches(board))
         })
         .map(CatalogEntry::from)
-        .collect())
+        .collect();
+    Ok(NodeCatalog {
+        definitions,
+        data_types: catalog::standard_types(),
+    })
 }
 
 impl From<pulse_nodes::definition::NodeDefinition> for CatalogEntry {

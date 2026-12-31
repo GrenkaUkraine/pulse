@@ -1,4 +1,5 @@
 import type { Edge } from "@xyflow/react";
+import type { PulseEdgeType } from "./graph.api";
 import type { NodePinDefinition } from "./node.types";
 import type { PulseNodeType } from "./PulseNode";
 
@@ -27,26 +28,35 @@ export function canConnectPins(
 	);
 }
 
+export function findNodePin(
+	node: PulseNodeType | undefined,
+	pinId: string | null | undefined,
+) {
+	return node?.data.pins.find((pin) => pin.id === pinId);
+}
+
 export function getConnectionLimits(
 	connection: Pick<Edge, "source" | "sourceHandle" | "target" | "targetHandle">,
 	nodes: PulseNodeType[],
 ): { sourceLimit: number; targetLimit: number } | undefined {
 	if (connection.source === connection.target) return undefined;
-	const source = nodes
-		.find((node) => node.id === connection.source)
-		?.data.pins.find((pin) => pin.id === connection.sourceHandle);
-	const target = nodes
-		.find((node) => node.id === connection.target)
-		?.data.pins.find((pin) => pin.id === connection.targetHandle);
+	const source = findNodePin(
+		nodes.find((node) => node.id === connection.source),
+		connection.sourceHandle,
+	);
+	const target = findNodePin(
+		nodes.find((node) => node.id === connection.target),
+		connection.targetHandle,
+	);
 	if (!source || !target || !canConnectPins(source, target)) return undefined;
 	return { sourceLimit: getPinLimit(source), targetLimit: getPinLimit(target) };
 }
 
 export function previewConnection(
-	edges: Edge[],
-	edge: Edge,
+	edges: PulseEdgeType[],
+	edge: PulseEdgeType,
 	nodes: PulseNodeType[],
-): Edge[] {
+): PulseEdgeType[] {
 	const limits = getConnectionLimits(edge, nodes);
 	if (!limits) return edges;
 	const { sourceLimit, targetLimit } = limits;

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Edge, XYPosition } from "@xyflow/react";
 import type { GraphDiagnostic } from "../diagnostics/diagnostics.types";
+import type { PinType } from "../node-catalog/catalog.api";
 import type { PinMode, ProjectSettings } from "../project/project.types";
 import type {
 	VariableDefinition,
@@ -13,7 +14,7 @@ export interface WirePoint {
 	position: XYPosition;
 }
 
-export type PulseEdgeType = Edge<{ route?: WirePoint[] }>;
+export type PulseEdgeType = Edge<{ route?: WirePoint[]; pinType?: PinType }>;
 
 export interface GraphConnection {
 	id: string;

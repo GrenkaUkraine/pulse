@@ -1,7 +1,6 @@
+import type { DataPinType } from "../node-catalog/catalog.api";
 import type { PinMode } from "../project/project.types";
 
-export type DataPinType = "boolean" | "int" | "float" | "string" | "pin";
-export type PinType = "execution" | DataPinType;
 export type PinControlKind =
 	| "checkbox"
 	| "integer"

@@ -6,14 +6,18 @@ import { useGraphStore } from "../graph-editor/graph.store";
 import InspectorSection from "../graph-editor/Inspector/shared/InspectorSection";
 import PropertyRow from "../graph-editor/Inspector/shared/PropertyRow";
 import NodePinControl from "../graph-editor/NodePinControl";
+import { useCatalogStore } from "../node-catalog/catalog.store";
 import VariableNameInput from "./VariableNameInput";
 import type { VariableDefinition } from "./variable.types";
+
+const variableTypes = ["boolean", "int", "float", "string"] as const;
 
 export default function VariableInspector({
 	variable,
 }: {
 	variable: VariableDefinition;
 }) {
+	const dataTypes = useCatalogStore((state) => state.dataTypes);
 	const mutate = useGraphStore((state) => state.mutate);
 	const [query, setQuery] = useState("");
 	const search = query.trim().toLowerCase();
@@ -32,14 +36,8 @@ export default function VariableInspector({
 		});
 	}
 	function changeType(dataType: string) {
-		if (
-			dataType !== variable.dataType &&
-			(dataType === "boolean" ||
-				dataType === "int" ||
-				dataType === "float" ||
-				dataType === "string")
-		)
-			void update({ dataType });
+		const type = variableTypes.find((type) => type === dataType);
+		if (type && type !== variable.dataType) void update({ dataType: type });
 	}
 	return (
 		<PanelContainer title="Variable" className="min-h-0">
@@ -81,10 +79,11 @@ export default function VariableInspector({
 										className="w-full"
 									/>
 									<Select.Content>
-										<Select.Item value="boolean">Boolean</Select.Item>
-										<Select.Item value="int">Integer</Select.Item>
-										<Select.Item value="float">Float</Select.Item>
-										<Select.Item value="string">String</Select.Item>
+										{variableTypes.map((type) => (
+											<Select.Item key={type} value={type}>
+												{dataTypes?.[type].title ?? type}
+											</Select.Item>
+										))}
 									</Select.Content>
 								</Select.Root>
 							</PropertyRow>

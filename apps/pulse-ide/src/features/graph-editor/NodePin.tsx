@@ -7,16 +7,8 @@ import {
 	ExecutionPinIcon,
 } from "../../assets/pins";
 import { cn } from "../../shared/lib/cn.ts";
-import type { NodePinDefinition, PinType } from "./node.types.ts";
-
-const pinColors = {
-	execution: "text-pin-execution",
-	pin: "text-pin-pin",
-	boolean: "text-pin-boolean",
-	int: "text-pin-int",
-	float: "text-pin-float",
-	string: "text-pin-string",
-} satisfies Record<PinType, string>;
+import { usePinColor } from "../node-catalog/catalog.store";
+import type { NodePinDefinition } from "./node.types.ts";
 
 interface NodePinProps {
 	pin: NodePinDefinition;
@@ -33,6 +25,9 @@ export default function NodePin({
 }: NodePinProps) {
 	const isInput = pin.direction === "input";
 	const isExecution = pin.dataType === "execution";
+	const color = usePinColor(
+		!isExecution && pin.control === "pin" ? "pin" : pin.dataType,
+	);
 
 	const OutlineIcon = isExecution ? ExecutionPinIcon : DataPinIcon;
 	const FilledIcon = isExecution ? ExecutionPinFilledIcon : DataPinFilledIcon;
@@ -48,14 +43,7 @@ export default function NodePin({
 				!isInput && "flex-row-reverse",
 			)}
 		>
-			<div
-				className={cn(
-					"relative size-4 shrink-0",
-					pin.dataType !== "execution" && pin.control === "pin"
-						? "text-pin-pin"
-						: pinColors[pin.dataType],
-				)}
-			>
+			<div className="relative size-4 shrink-0" style={{ color }}>
 				<Icon
 					aria-hidden="true"
 					className="pointer-events-none block size-full"

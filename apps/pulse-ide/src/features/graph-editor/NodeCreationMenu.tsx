@@ -7,11 +7,12 @@ import { type HandleType, useStoreApi, type XYPosition } from "@xyflow/react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { getNodeIcon, nodeIconColors } from "../../shared/icons/node-icons";
 import { cn } from "../../shared/lib/cn";
+import type { PinType } from "../node-catalog/catalog.api";
 import {
 	recentNodeLimit,
 	useCatalogStore,
 } from "../node-catalog/catalog.store";
-import { canConnectPins } from "./connection-preview";
+import { canConnectPins, findNodePin } from "./connection-preview";
 import { useGraphStore } from "./graph.store";
 import {
 	hasGraphClipboard,
@@ -26,7 +27,7 @@ export interface NodeCreationRequest {
 	client: XYPosition;
 	position: XYPosition;
 	from?: { nodeId: string; portId: string };
-	wire?: { start: XYPosition; fromType: HandleType };
+	wire?: { start: XYPosition; fromType: HandleType; pinType?: PinType };
 }
 
 interface Choice {
@@ -63,9 +64,10 @@ export default function NodeCreationMenu({
 	const definitions = useCatalogStore((state) => state.definitions);
 	const recentNodeIds = useCatalogStore((state) => state.recentNodeIds);
 	const origin = useGraphStore((state) =>
-		state.nodes
-			.find((node) => node.id === request.from?.nodeId)
-			?.data.pins.find((pin) => pin.id === request.from?.portId),
+		findNodePin(
+			state.nodes.find((node) => node.id === request.from?.nodeId),
+			request.from?.portId,
+		),
 	);
 	const [query, setQuery] = useState("");
 	const [selected, setSelected] = useState(0);

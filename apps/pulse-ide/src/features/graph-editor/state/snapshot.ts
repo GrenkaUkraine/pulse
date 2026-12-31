@@ -1,5 +1,5 @@
 import { pinModeLabels } from "../../project/project.types";
-import { previewConnection } from "../connection-preview";
+import { findNodePin, previewConnection } from "../connection-preview";
 import type { GraphSnapshot, PulseEdgeType } from "../graph.api";
 import type { NodeDefinition } from "../node.types";
 import type { PulseNodeType } from "../PulseNode";
@@ -69,10 +69,15 @@ export function snapshotState(
 			},
 		};
 	});
+	const nodesById = new Map(nodes.map((node) => [node.id, node]));
 	let edges: PulseEdgeType[] = snapshot.edges.map(({ route, ...edge }) => ({
 		...existingEdges.get(edge.id),
 		...edge,
-		data: route?.length ? { route } : undefined,
+		data: {
+			route,
+			pinType: findNodePin(nodesById.get(edge.source), edge.sourceHandle)
+				?.dataType,
+		},
 		type: "pulse",
 	}));
 	for (const edge of session.pendingConnections.values()) {

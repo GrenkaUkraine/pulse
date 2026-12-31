@@ -3,6 +3,7 @@ use pulse_core::{
     error::Error,
     node::{Node, NodePosition},
 };
+use serde::{Deserialize, Serialize};
 use std::fmt;
 
 #[derive(Debug)]
@@ -29,6 +30,27 @@ impl std::error::Error for CatalogError {
             Self::InvalidDefinition(error) => Some(error),
         }
     }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct DataTypeMetadata {
+    title: String,
+    color: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct StandardTypes {
+    boolean: DataTypeMetadata,
+    int: DataTypeMetadata,
+    float: DataTypeMetadata,
+    string: DataTypeMetadata,
+    pin: DataTypeMetadata,
+}
+
+pub fn standard_types() -> &'static StandardTypes {
+    builtins::standard_types()
 }
 
 pub fn definitions() -> impl Iterator<Item = NodeDefinition> {

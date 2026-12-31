@@ -15,7 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { runApplicationCommand } from "../../app/application.commands";
 import { cn } from "../../shared/lib/cn";
 import PanelContainer from "../../shared/ui/PanelContainer";
-import { getConnectionLimits } from "./connection-preview";
+import { findNodePin, getConnectionLimits } from "./connection-preview";
 import GraphControls from "./GraphControls";
 import GraphMiniMap from "./GraphMiniMap";
 import { useGraphStore } from "./graph.store";
@@ -120,13 +120,21 @@ export default function GraphEditor() {
 				?.classList.contains("react-flow__pane")
 		)
 			return;
+		const pin = findNodePin(
+			nodes.find((node) => node.id === connection.fromHandle?.nodeId),
+			connection.fromHandle.id,
+		);
 		openCreation(
 			{ x: clientX, y: clientY },
 			{
 				nodeId: connection.fromHandle.nodeId,
 				portId: connection.fromHandle.id,
 			},
-			{ start: connection.from, fromType: connection.fromHandle.type },
+			{
+				start: connection.from,
+				fromType: connection.fromHandle.type,
+				pinType: pin?.dataType,
+			},
 		);
 	};
 
@@ -302,6 +310,7 @@ export default function GraphEditor() {
 											from={activeCreation.wire.start}
 											to={activeCreation.position}
 											fromType={activeCreation.wire.fromType}
+											pinType={activeCreation.wire.pinType}
 										/>
 									</svg>
 								</ViewportPortal>

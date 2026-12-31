@@ -1,7 +1,15 @@
-use crate::{definition::NodeDefinition, loader};
+use crate::{catalog::StandardTypes, definition::NodeDefinition, loader};
 use std::sync::OnceLock;
 
 include!(concat!(env!("OUT_DIR"), "/builtins.rs"));
+
+pub(crate) fn standard_types() -> &'static StandardTypes {
+    static TYPES: OnceLock<StandardTypes> = OnceLock::new();
+    TYPES.get_or_init(|| {
+        serde_json::from_str(include_str!("../builtins/types.json"))
+            .expect("valid built-in data types")
+    })
+}
 
 pub(crate) fn definitions() -> impl Iterator<Item = NodeDefinition> {
     static DEFINITIONS: OnceLock<Vec<NodeDefinition>> = OnceLock::new();

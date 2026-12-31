@@ -1,6 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { NodeDefinition } from "../graph-editor/node.types";
 
-export function getNodeCatalog(): Promise<NodeDefinition[]> {
-	return invoke<NodeDefinition[]>("get_node_catalog");
+export type DataPinType = "boolean" | "int" | "float" | "string" | "pin";
+export type PinType = "execution" | DataPinType;
+export type StandardTypes = Record<
+	DataPinType,
+	{ title: string; color: string }
+>;
+
+interface NodeCatalog {
+	definitions: NodeDefinition[];
+	dataTypes: StandardTypes;
+}
+
+export function getNodeCatalog(): Promise<NodeCatalog> {
+	return invoke<NodeCatalog>("get_node_catalog");
 }

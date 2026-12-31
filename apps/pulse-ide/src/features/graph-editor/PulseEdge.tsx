@@ -1,4 +1,5 @@
 import { BaseEdge, type EdgeProps } from "@xyflow/react";
+import { usePinColor } from "../node-catalog/catalog.store";
 import type { PulseEdgeType } from "./graph.api";
 import { useGraphStore } from "./graph.store";
 
@@ -12,6 +13,7 @@ export default function PulseEdge({
 	interactionWidth,
 	data,
 }: EdgeProps<PulseEdgeType>) {
+	const color = usePinColor(data?.pinType);
 	const preview = useGraphStore((state) =>
 		data?.route?.some((point) => point.id === state.wirePointPreview?.id)
 			? state.wirePointPreview
@@ -35,7 +37,7 @@ export default function PulseEdge({
 					interactionWidth={interactionWidth}
 					style={{
 						...style,
-						stroke: "var(--pulse-edge-stroke, white)",
+						stroke: `var(--pulse-edge-stroke, ${color})`,
 						strokeWidth: 1.5,
 					}}
 				/>

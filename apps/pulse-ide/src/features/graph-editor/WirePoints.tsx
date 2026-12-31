@@ -1,5 +1,7 @@
 import { useReactFlow, ViewportPortal, type XYPosition } from "@xyflow/react";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
+import type { PinType } from "../node-catalog/catalog.api";
+import { getPinColor, useCatalogStore } from "../node-catalog/catalog.store";
 import { getConnectionLimits } from "./connection-preview";
 import type { PulseEdgeType, WirePoint } from "./graph.api";
 import { useGraphStore } from "./graph.store";
@@ -16,6 +18,7 @@ interface WirePointDrag {
 }
 
 export default function WirePoints() {
+	const dataTypes = useCatalogStore((state) => state.dataTypes);
 	const edges = useGraphStore((state) => state.edges);
 	const preview = useGraphStore((state) => state.wirePointPreview);
 	const { screenToFlowPosition } = useReactFlow();
@@ -23,6 +26,7 @@ export default function WirePoints() {
 	const [branch, setBranch] = useState<{
 		from: XYPosition;
 		to: XYPosition;
+		pinType?: PinType;
 	} | null>(null);
 	const points = new Map<string, { point: WirePoint; edge: PulseEdgeType }>();
 	for (const edge of edges) {
@@ -85,7 +89,11 @@ export default function WirePoints() {
 		const to = screenToFlowPosition({ x: event.clientX, y: event.clientY });
 		current.moved = true;
 		if (current.branch) {
-			setBranch({ from: current.point.position, to });
+			setBranch({
+				from: current.point.position,
+				to,
+				pinType: current.edge.data?.pinType,
+			});
 		} else {
 			useGraphStore.setState({
 				wirePointPreview: {
@@ -173,6 +181,7 @@ export default function WirePoints() {
 						from={branch.from}
 						to={branch.to}
 						fromType="source"
+						pinType={branch.pinType}
 					/>
 				</svg>
 			)}
@@ -186,8 +195,12 @@ export default function WirePoints() {
 						data-wire-point={point.id}
 						title="Drag to move · Shift+drag to branch"
 						aria-label="Reroute point"
-						className="nodrag nopan nokey touch-none pointer-events-auto absolute size-3 -translate-1/2 cursor-grab rounded-full bg-white active:cursor-grabbing"
-						style={{ left: x, top: y }}
+						className="nodrag nopan nokey touch-none pointer-events-auto absolute size-3 -translate-1/2 cursor-grab rounded-full active:cursor-grabbing"
+						style={{
+							left: x,
+							top: y,
+							backgroundColor: getPinColor(dataTypes, edge.data?.pinType),
+						}}
 						onPointerDown={(event) => startDrag(event, point, edge)}
 						onPointerMove={move}
 						onPointerUp={(event) => finish(event)}

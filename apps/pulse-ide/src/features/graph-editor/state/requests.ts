@@ -1,7 +1,6 @@
-import type { Edge } from "@xyflow/react";
 import { useCatalogStore } from "../../node-catalog/catalog.store";
-import { previewConnection } from "../connection-preview";
-import { applyGraphAction, getGraph } from "../graph.api";
+import { findNodePin, previewConnection } from "../connection-preview";
+import { applyGraphAction, getGraph, type PulseEdgeType } from "../graph.api";
 import type {
 	ApplySnapshot,
 	GraphAccess,
@@ -76,7 +75,13 @@ export function createGraphRequests(
 			const sequence = ++session.moveSequence;
 			session.queuedRequests += 1;
 			if (action.type === "connect") {
-				const edge: Edge = {
+				const { nodes, edges } = get();
+				const pin = findNodePin(
+					nodes.find((node) => node.id === action.source),
+					action.sourceHandle,
+				);
+				const edge: PulseEdgeType = {
+					data: { pinType: pin?.dataType },
 					id: crypto.randomUUID(),
 					type: "pulse",
 					source: action.source,
@@ -85,7 +90,7 @@ export function createGraphRequests(
 					targetHandle: action.targetHandle,
 				};
 				session.pendingConnections.set(sequence, edge);
-				set({ edges: previewConnection(get().edges, edge, get().nodes) });
+				set({ edges: previewConnection(edges, edge, nodes) });
 			}
 			if (action.type === "moveNodes") {
 				for (const node of action.nodes) {
