@@ -210,3 +210,80 @@ impl Provider for VariableProvider {
         }
     }
 }
+
+pub struct ReduceProvider;
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReduceConfig {
+    operation: String,
+    inputs: GroupInput,
+    output: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GroupInput {
+    group: String,
+}
+impl Provider for ReduceProvider {
+    fn lower(
+        &self,
+        _registry: &Registry,
+        config: &serde_json::Value,
+        groups: &BTreeMap<String, Vec<String>>,
+    ) -> Result<LoweredNode, String> {
+        let config: ReduceConfig =
+            serde_json::from_value(config.clone()).map_err(|error| error.to_string())?;
+        if config.operation != "add" {
+            return Err(format!(
+                "Unsupported reduction operation: {}",
+                config.operation
+            ));
+        }
+        let inputs = groups
+            .get(&config.inputs.group)
+            .ok_or_else(|| format!("Unknown pin group: {}", config.inputs.group))?;
+        let mut inputs = inputs.iter();
+        let first = inputs
+            .next()
+            .ok_or_else(|| "Reduction requires inputs".to_owned())?;
+        let expression = inputs.fold(
+            Expression::input(first.clone(), Type::Int64),
+            |left, right| Expression::Operation {
+                operation: Operation::Add,
+                arguments: vec![left, Expression::input(right.clone(), Type::Int64)],
+            },
+        );
+        Ok(LoweredNode::Expression {
+            output: config.output,
+            expression,
+        })
+    }
+}
+pub fn create_standard() -> Registry {
+    let mut registry = Registry::default();
+    registry
+        .register("pulse.reduce", ReduceProvider)
+        .expect("unique built-in provider");
+    registry
+        .register("pulse.call", crate::call::CallProvider)
+        .expect("unique built-in provider");
+    registry
+        .register("pulse.entry", EntryProvider)
+        .expect("unique provider");
+    registry
+        .register("pulse.branch", BranchProvider)
+        .expect("unique provider");
+    registry
+        .register("pulse.value", ValueProvider)
+        .expect("unique provider");
+    registry
+        .register("pulse.operation", OperationProvider)
+        .expect("unique provider");
+    registry
+        .register("pulse.sequence", SequenceProvider)
+        .expect("unique provider");
+    registry
+        .register("pulse.variable", VariableProvider)
+        .expect("unique provider");
+    registry
+}
