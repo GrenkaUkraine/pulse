@@ -44,6 +44,8 @@ export default function InspectorContent({
 	);
 	const showLabel = matches("General", "Label", node.data.title);
 	const showEnabled = matches("General", "Enabled");
+	const showVariable =
+		Boolean(node.data.variableId) && matches("General", "Variable");
 	const showAdvanced = matches(
 		"Advanced",
 		"ID",
@@ -57,11 +59,12 @@ export default function InspectorContent({
 
 	return (
 		<ScrollArea type="auto" scrollbars="vertical" className="min-h-0 flex-1">
-			{(showLabel || showEnabled) && (
+			{(showLabel || showEnabled || showVariable) && (
 				<GeneralSection
 					node={node}
 					showLabel={showLabel}
 					showEnabled={showEnabled}
+					showVariable={showVariable}
 					forceOpen={search !== ""}
 				/>
 			)}
@@ -93,6 +96,7 @@ export default function InspectorContent({
 			)}
 			{!showLabel &&
 				!showEnabled &&
+				!showVariable &&
 				!showAdvanced &&
 				parameters.length === 0 &&
 				connections.length === 0 && (

@@ -14,6 +14,7 @@
       {
         "title": "Pulse IDE",
         "decorations": false,
+        "dragDropEnabled": false,
         "width": 800,
         "height": 600
       }

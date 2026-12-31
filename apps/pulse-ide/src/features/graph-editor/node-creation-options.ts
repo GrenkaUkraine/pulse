@@ -1,7 +1,8 @@
 import { variableNodeKey } from "../node-catalog/catalog.store";
-import type {
-	VariableDefinition,
-	VariableOperation,
+import {
+	type VariableDefinition,
+	type VariableOperation,
+	variableNodeTypeId,
 } from "../variables/variable.types";
 import { canConnectPins } from "./connection-preview";
 import type { NodeDefinition, NodePinDefinition } from "./node.types";
@@ -36,7 +37,7 @@ export function searchNodeChoices(
 	for (const variable of variables) {
 		for (const operation of ["get", "set"] as const) {
 			if (operation === "set" && variable.storage !== "variable") continue;
-			const node = byId.get(`variable.${operation}.${variable.dataType}`);
+			const node = byId.get(variableNodeTypeId(variable.dataType, operation));
 			if (!node) continue;
 			candidates.push({
 				key: variableNodeKey(variable.id, operation),

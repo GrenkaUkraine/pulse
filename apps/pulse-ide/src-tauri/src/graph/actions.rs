@@ -61,6 +61,10 @@ pub(crate) enum GraphAction {
         position: NodePosition,
         connection: Option<NewNodeConnection>,
     },
+    RebindVariableNode {
+        node_id: Uuid,
+        variable_id: Uuid,
+    },
     SetSerialBaudRate {
         baud_rate: Option<u32>,
     },
@@ -211,6 +215,12 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
                 .map_err(|error| error.to_string())?;
             add_new_node(graph, node, connection.as_ref())?;
         }
+        GraphAction::RebindVariableNode {
+            node_id,
+            variable_id,
+        } => graph
+            .rebind_variable_node(node_id, variable_id)
+            .map_err(|error| error.to_string())?,
         GraphAction::SetSerialBaudRate { baud_rate } => graph
             .set_serial_baud_rate(baud_rate)
             .map_err(|error| error.to_string())?,

@@ -1,12 +1,14 @@
 import { VariableIcon } from "@heroicons/react/24/outline";
 import { ContextMenu } from "@radix-ui/themes";
 import { cn } from "../../shared/lib/cn";
+import { useGraphStore } from "../graph-editor/graph.store";
 import { useCatalogStore } from "../node-catalog/catalog.store";
 import {
 	storageLabels,
 	type VariableDefinition,
 	type VariableOperation,
 } from "./variable.types";
+import { variableDragData, variableDragType } from "./variable-drag";
 
 interface VariableListItemProps {
 	variable: VariableDefinition;
@@ -39,6 +41,35 @@ export default function VariableListItem({
 					<button
 						type="button"
 						aria-pressed={selected}
+						draggable
+						title={
+							variable.storage === "variable"
+								? "Drag to add Getter · Shift+drag to add Setter"
+								: "Drag to add Getter"
+						}
+						onDragStart={(event) => {
+							const graph = useGraphStore.getState();
+							if (
+								!graph.graphId ||
+								graph.status !== "ready" ||
+								graph.openingProject ||
+								graph.transitioning
+							) {
+								event.preventDefault();
+								return;
+							}
+							event.dataTransfer.effectAllowed = "copy";
+							event.dataTransfer.setData(
+								variableDragType,
+								variableDragData(
+									graph.graphId,
+									variable.id,
+									event.shiftKey && variable.storage === "variable"
+										? "set"
+										: "get",
+								),
+							);
+						}}
 						onClick={onSelect}
 						onContextMenu={onSelect}
 						onDoubleClick={() => onAddNode("get")}

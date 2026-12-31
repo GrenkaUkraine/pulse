@@ -41,7 +41,11 @@ export interface GraphSnapshot {
 
 export type GraphFragment = Pick<GraphSnapshot, "nodes" | "edges">;
 
-type NewNodeConnection = { nodeId: string; portId: string; newPortId: string };
+export type NewNodeConnection = {
+	nodeId: string;
+	portId: string;
+	newPortId: string;
+};
 
 export type GraphAction =
 	| ({ type: "pasteElements" } & GraphFragment)
@@ -64,6 +68,7 @@ export type GraphAction =
 			position: NodeInstance["position"];
 			connection?: NewNodeConnection;
 	  }
+	| { type: "rebindVariableNode"; nodeId: string; variableId: string }
 	| { type: "setSerialBaudRate"; baudRate: number | null }
 	| { type: "setPinName"; pin: string; name: string }
 	| { type: "setProjectName"; name: string }

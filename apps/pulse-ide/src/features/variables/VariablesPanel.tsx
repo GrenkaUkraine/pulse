@@ -9,6 +9,7 @@ import { useGraphStore } from "../graph-editor/graph.store";
 import { focusGraphNodes } from "../graph-editor/graph-focus";
 import { useCatalogStore } from "../node-catalog/catalog.store";
 import VariableListItem from "./VariableListItem";
+import VariableReferences from "./VariableReferences";
 import {
 	storageLabels,
 	type VariableDefinition,
@@ -28,6 +29,15 @@ export default function VariablesPanel({
 	const supportedStorage = useCatalogStore(
 		(state) => state.dataTypes?.int.supportedStorage,
 	);
+	const graphId = useGraphStore((state) => state.graphId);
+	const [referenceSearch, setReferenceSearch] = useState<{
+		graphId: string;
+		variableId: string;
+	} | null>(null);
+	const referenceVariable =
+		referenceSearch?.graphId === graphId
+			? variables.find(({ id }) => id === referenceSearch?.variableId)
+			: undefined;
 	const selectedId = useGraphStore((state) => state.selectedVariableId);
 	const select = useGraphStore((state) => state.selectVariable);
 	const mutate = useGraphStore((state) => state.mutate);
@@ -71,10 +81,13 @@ export default function VariablesPanel({
 	}
 	const { fitView, getNodes, getViewport } = useReactFlow();
 	function findReferences(variableId: string) {
-		const ids = useGraphStore
-			.getState()
-			.nodes.filter(({ data }) => data.variableId === variableId)
+		const state = useGraphStore.getState();
+		if (!state.graphId || state.graphId !== graphId) return;
+		const ids = state.nodes
+			.filter(({ data }) => data.variableId === variableId)
 			.map(({ id }) => id);
+		if (!ids.length) return;
+		setReferenceSearch({ graphId: state.graphId, variableId });
 		focusGraphNodes(ids, fitView);
 	}
 	const store = useStoreApi();
@@ -176,6 +189,12 @@ export default function VariablesPanel({
 					</p>
 				)}
 			</ScrollArea>
+			{referenceVariable && (
+				<VariableReferences
+					variable={referenceVariable}
+					onClose={() => setReferenceSearch(null)}
+				/>
+			)}
 			<div className="pt-ui-2 text-[10px] text-ui-muted">
 				{filtered.length} {filtered.length === 1 ? "variable" : "variables"}
 			</div>

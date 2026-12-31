@@ -101,6 +101,17 @@ impl Graph {
         Ok(())
     }
 
+    pub fn rebind_variable_node(&mut self, node_id: Uuid, variable_id: Uuid) -> Result<(), Error> {
+        let node = self
+            .get_node(node_id)
+            .ok_or(Error::NodeNotFound(node_id))?
+            .clone()
+            .with_variable(variable_id);
+        self.validate_variable_node(&node)?;
+        self.nodes.insert(node_id, node);
+        Ok(())
+    }
+
     pub fn remove_variable(&mut self, id: Uuid) -> Result<(), Error> {
         if self.variable(id).is_none() {
             return Err(Error::VariableNotFound(id));

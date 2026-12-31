@@ -23,3 +23,10 @@ export type VariableDefinition = VariableBase &
 		| { dataType: "float"; initialValue: number }
 		| { dataType: "string"; initialValue: string }
 	);
+
+export function variableNodeTypeId(
+	dataType: VariableDefinition["dataType"],
+	operation: VariableOperation,
+) {
+	return `variable.${operation}.${dataType}`;
+}
