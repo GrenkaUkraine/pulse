@@ -186,12 +186,6 @@ pub(crate) fn analyze_function<'a>(
         .ok_or_else(|| vec![Error::UnknownBoard(graph.project().board_id().to_owned())])?;
     let models = NodeModels::new(graph, project, registry);
     let connections = Connections::new(graph);
-    if !connections.inputs.contains_key(&(result, "result")) {
-        return Err(vec![Error::MissingValue {
-            node_id: result,
-            port_id: "result".to_owned(),
-        }]);
-    }
     let (reachable, mut errors) = visit_nodes([result], &connections.data, PortKind::Data);
     let mut definitions = BTreeMap::new();
     for id in reachable {
@@ -201,7 +195,10 @@ pub(crate) fn analyze_function<'a>(
                 match models.lowered.get(&id) {
                     Some(pulse_codegen::model::LoweredNode::Expression { expression, .. })
                         if !expression.has_io() && node.variable_id().is_none() => {}
-                    Some(pulse_codegen::model::LoweredNode::Boundary) => {}
+                    Some(
+                        pulse_codegen::model::LoweredNode::Boundary
+                        | pulse_codegen::model::LoweredNode::RoutineCall { .. },
+                    ) => {}
                     _ => errors.push(Error::InvalidCodegen {
                         node_id: id,
                         message: "Value functions can only use value nodes and their parameters"

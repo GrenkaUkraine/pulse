@@ -32,6 +32,7 @@ fn core_value(value: Constant) -> Value {
 pub(crate) struct Expression {
     pub code: String,
     pub value: Option<Value>,
+    pub calls: BTreeSet<Uuid>,
 }
 
 pub(crate) struct Context<'a> {
@@ -53,16 +54,19 @@ pub(crate) struct Context<'a> {
     execution: HashMap<(Uuid, String), Uuid>,
     expressions: HashMap<(Uuid, String), Expression>,
     helpers: BTreeSet<Helper>,
+    routine_calls: HashMap<Uuid, String>,
     order: Vec<Uuid>,
 }
 impl Context<'_> {
     pub fn set_parameter(&mut self, id: Uuid, port: String, code: String) {
-        self.expressions
-            .insert((id, port), Expression { code, value: None });
-    }
-
-    pub fn result(&self, id: Uuid) -> Result<String, Error> {
-        self.input(id, "result").map(|expression| expression.code)
+        self.expressions.insert(
+            (id, port),
+            Expression {
+                code,
+                value: None,
+                calls: BTreeSet::new(),
+            },
+        );
     }
     pub fn condition(&self, id: Uuid) -> Result<&str, Error> {
         self.conditions

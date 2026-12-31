@@ -283,7 +283,7 @@ function RoutineRow({
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content size="1" align="end">
 					<DropdownMenu.Item onSelect={() => tree.onEdit(routine)}>
-						Edit Signature…
+						Properties…
 					</DropdownMenu.Item>
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>

@@ -1,8 +1,7 @@
 use super::{execution::chain, project::local_declarations};
 use crate::{Registry, analysis::Analysis, context::Context, error::Error, validation};
-use pulse_codegen::module::Type;
 use pulse_core::graph::{Graph, Routine, RoutinePortNode};
-use pulse_nodes::routines::{cpp_type, symbol};
+use pulse_nodes::routines::{cpp_type, result_fields, result_type, symbol};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use uuid::Uuid;
 
@@ -58,17 +57,17 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
             arguments.push(format!("{} {name}", cpp_type(parameter.data_type).cpp()));
             context.set_parameter(inputs, parameter.id.to_string(), name);
         }
+        let event = signature.is_event();
+        let result_name = if event {
+            "void".to_owned()
+        } else {
+            result_type(signature)
+        };
         let prototype = format!(
-            "{} {}({})",
-            signature
-                .return_type
-                .map(cpp_type)
-                .unwrap_or(Type::Void)
-                .cpp(),
+            "{result_name} {}({})",
             symbol(signature),
             arguments.join(", ")
         );
-        let event = result.is_none();
         if event {
             context.variable_names = crate::symbols::variable_names(project.variables());
         }
@@ -77,9 +76,7 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
             continue;
         }
         let body = if let Some(result) = result {
-            context
-                .result(result)
-                .map(|value| format!("    return {value};\n"))
+            context.return_values(result, &signature.outputs)
         } else {
             chain(&context, context.setup_flow.as_ref()).map(|flow| {
                 let mut body = String::new();
@@ -105,7 +102,17 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
             output.event_declarations.extend(context.declarations);
             output.event_setup.extend(context.setup);
         } else {
-            output.function_header.push_str(&format!("{prototype};\n"));
+            output
+                .function_header
+                .push_str(&format!("struct {result_name} {{\n"));
+            for (pin, field) in signature.outputs.iter().zip(result_fields(signature)) {
+                output
+                    .function_header
+                    .push_str(&format!("    {} {field};\n", cpp_type(pin.data_type).cpp()));
+            }
+            output
+                .function_header
+                .push_str(&format!("}};\n\n{prototype};\n\n"));
             output
                 .function_source
                 .push_str(&format!("{prototype} {{\n{body}}}\n\n"));
@@ -125,7 +132,34 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
     if !output.function_header.is_empty() {
         output.function_header.insert_str(
             0,
-            "#pragma once\n#include <Arduino.h>\n#include <stdint.h>\n\n",
+            r#"#pragma once
+#include <Arduino.h>
+#include <stdint.h>
+
+template <typename Compute>
+class PulseMemo {
+    Compute compute;
+    decltype(compute()) value{};
+    bool ready = false;
+
+public:
+    explicit PulseMemo(Compute compute) : compute(compute) {}
+
+    const decltype(value)& get() {
+        if (!ready) {
+            value = compute();
+            ready = true;
+        }
+        return value;
+    }
+};
+
+template <typename Compute>
+PulseMemo<Compute> pulse_memoize(Compute compute) {
+    return PulseMemo<Compute>(compute);
+}
+
+"#,
         );
         for declaration in function_declarations.into_iter().rev() {
             output

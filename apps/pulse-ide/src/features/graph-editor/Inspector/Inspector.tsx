@@ -1,11 +1,13 @@
 import { Text } from "@radix-ui/themes";
 import PanelContainer from "../../../shared/ui/PanelContainer";
 import VariableInspector from "../../variables/VariableInspector";
-import { useGraphStore } from "../graph.store";
+import { selectActiveRoutine, useGraphStore } from "../graph.store";
 import NodeInspector from "./node/NodeInspector";
 import ProjectInspector from "./project/ProjectInspector";
+import RoutineInspector from "./RoutineInspector";
 
 export default function Inspector() {
+	const routine = useGraphStore(selectActiveRoutine);
 	const nodes = useGraphStore((state) => state.nodes);
 	const variable = useGraphStore((state) =>
 		state.variables.find(
@@ -15,9 +17,24 @@ export default function Inspector() {
 	if (variable)
 		return <VariableInspector key={variable.id} variable={variable} />;
 	const selected = nodes.filter((node) => node.selected);
-	if (selected.length === 0) return <ProjectInspector />;
-	if (selected.length === 1)
-		return <NodeInspector key={selected[0].id} node={selected[0]} />;
+	if (selected.length === 0)
+		return routine ? (
+			<RoutineInspector key={routine.id} routine={routine} />
+		) : (
+			<ProjectInspector />
+		);
+	if (selected.length === 1) {
+		const node = selected[0];
+		if (routine && node.data.typeId === `routine.inputs.${routine.id}`)
+			return (
+				<RoutineInspector key={node.id} routine={routine} boundary="inputs" />
+			);
+		if (routine && node.data.typeId === `routine.return.${routine.id}`)
+			return (
+				<RoutineInspector key={node.id} routine={routine} boundary="return" />
+			);
+		return <NodeInspector key={node.id} node={node} />;
+	}
 	return (
 		<PanelContainer title="Inspector">
 			<Text size="1" className="text-ui-muted">

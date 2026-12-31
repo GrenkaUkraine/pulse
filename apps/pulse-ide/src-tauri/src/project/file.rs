@@ -1,8 +1,8 @@
 use crate::graph::{GraphConnection, NodeInstance};
-use pulse_core::variable::Variable;
 use pulse_core::{
-    graph::{Graph, GraphComment, Routine, RoutineSignature},
+    graph::{Graph, GraphComment, Routine, RoutineParameter, RoutinePortNode, RoutineSignature},
     project::{ProjectFolder, ProjectFolderSection, ProjectPin},
+    variable::{Variable, VariableType},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -31,8 +31,56 @@ pub(super) struct ProjectFile {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct RoutineFile {
-    signature: RoutineSignature,
+    signature: SavedSignature,
     graph: ProjectGraph,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(untagged)]
+enum SavedSignature {
+    Current(RoutineSignature),
+    SingleResult(SingleResultSignature),
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SingleResultSignature {
+    id: Uuid,
+    name: String,
+    folder_id: Option<Uuid>,
+    parameters: Vec<RoutineParameter>,
+    section: ProjectFolderSection,
+    return_type: Option<VariableType>,
+}
+
+impl SavedSignature {
+    fn into_current(self, old_result_ports: &mut BTreeMap<Uuid, String>) -> RoutineSignature {
+        match self {
+            Self::Current(signature) => signature,
+            Self::SingleResult(saved) => {
+                let outputs = saved.return_type.map(|data_type| {
+                    let mut id = saved.id;
+                    while saved.parameters.iter().any(|pin| pin.id == id) {
+                        id = Uuid::from_u128(id.as_u128().wrapping_add(1));
+                    }
+                    old_result_ports.insert(saved.id, id.to_string());
+                    RoutineParameter {
+                        id,
+                        name: "Result".to_owned(),
+                        data_type,
+                    }
+                });
+                RoutineSignature {
+                    id: saved.id,
+                    name: saved.name,
+                    folder_id: saved.folder_id,
+                    parameters: saved.parameters,
+                    section: saved.section,
+                    outputs: outputs.into_iter().collect(),
+                }
+            }
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -53,7 +101,7 @@ impl From<&Graph> for ProjectFile {
                 .iter()
                 .filter(|routine| routine.signature.section == section)
                 .map(|routine| RoutineFile {
-                    signature: routine.signature.clone(),
+                    signature: SavedSignature::Current(routine.signature.clone()),
                     graph: ProjectGraph::from(&routine.graph),
                 })
                 .collect()
@@ -112,13 +160,8 @@ impl ProjectFile {
                     .map_err(|error| error.to_string())?;
             }
         }
-        let signatures: Vec<_> = self
-            .functions
-            .iter()
-            .chain(&self.events)
-            .map(|routine| routine.signature.clone())
-            .collect();
-        let routines = self
+        let mut old_result_ports = BTreeMap::new();
+        let routines: Vec<_> = self
             .functions
             .into_iter()
             .map(|routine| (routine, ProjectFolderSection::Functions))
@@ -126,27 +169,40 @@ impl ProjectFile {
                 self.events
                     .into_iter()
                     .map(|routine| (routine, ProjectFolderSection::Events)),
-            );
-        for (routine, section) in routines {
-            if routine.signature.section != section {
+            )
+            .map(|(routine, section)| {
+                (
+                    routine.signature.into_current(&mut old_result_ports),
+                    routine.graph,
+                    section,
+                )
+            })
+            .collect();
+        let signatures: Vec<_> = routines
+            .iter()
+            .map(|(signature, _, _)| signature.clone())
+            .collect();
+        for (signature, body_file, section) in routines {
+            if signature.section != section {
                 return Err("Routine is in the wrong project section".to_owned());
             }
-            let mut body = Graph::with_board(&routine.signature.name, &self.board_id)
+            let mut body = Graph::with_board(&signature.name, &self.board_id)
                 .map_err(|error| error.to_string())?
-                .with_id(routine.graph.id);
+                .with_id(body_file.id);
             if section == ProjectFolderSection::Events {
                 body.inherit_event_context(graph.project(), graph.variables())
                     .map_err(|error| error.to_string())?;
             }
-            routine.graph.populate(&mut body, &signatures)?;
+            body_file.populate(&mut body, &signatures, &old_result_ports)?;
             graph
                 .add_routine(Routine {
-                    signature: routine.signature,
+                    signature,
                     graph: body,
                 })
                 .map_err(|error| error.to_string())?;
         }
-        self.graph.populate(&mut graph, &signatures)?;
+        self.graph
+            .populate(&mut graph, &signatures, &old_result_ports)?;
         Ok(graph)
     }
 }
@@ -163,7 +219,12 @@ impl From<&Graph> for ProjectGraph {
 }
 
 impl ProjectGraph {
-    fn populate(self, graph: &mut Graph, signatures: &[RoutineSignature]) -> Result<(), String> {
+    fn populate(
+        self,
+        graph: &mut Graph,
+        signatures: &[RoutineSignature],
+        old_result_ports: &BTreeMap<Uuid, String>,
+    ) -> Result<(), String> {
         let board = graph.project().board().expect("valid project board");
         for instance in self.nodes {
             graph
@@ -175,7 +236,24 @@ impl ProjectGraph {
                 .add_comment(comment)
                 .map_err(|error| error.to_string())?;
         }
-        for connection in self.connections {
+        let old_result_port = |graph: &Graph, id, expected_role| {
+            let (role, routine) = RoutinePortNode::parse(graph.get_node(id)?.node_type())?;
+            old_result_ports
+                .get(&routine)
+                .filter(|_| role == expected_role)
+        };
+        for mut connection in self.connections {
+            if connection.source_handle == "result"
+                && let Some(port) = old_result_port(graph, connection.source, RoutinePortNode::Call)
+            {
+                connection.source_handle.clone_from(port);
+            }
+            if connection.target_handle == "result"
+                && let Some(port) =
+                    old_result_port(graph, connection.target, RoutinePortNode::Return)
+            {
+                connection.target_handle.clone_from(port);
+            }
             connection.add_to(graph)?;
         }
         Ok(())

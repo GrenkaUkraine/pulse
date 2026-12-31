@@ -41,6 +41,11 @@ pub enum LoweredNode {
         output: String,
         expression: Expression,
     },
+    RoutineCall {
+        symbol: String,
+        arguments: Vec<Expression>,
+        fields: Vec<(String, String)>,
+    },
     Statement {
         entry: String,
         next: String,
@@ -63,7 +68,7 @@ impl LoweredNode {
                 when_false,
                 ..
             } => vec![when_true, when_false],
-            Self::Boundary | Self::Expression { .. } => Vec::new(),
+            Self::Boundary | Self::Expression { .. } | Self::RoutineCall { .. } => Vec::new(),
         }
     }
     pub fn expressions(&self) -> Vec<&Expression> {
@@ -74,6 +79,7 @@ impl LoweredNode {
                 condition: expression,
                 ..
             } => vec![expression],
+            Self::RoutineCall { arguments, .. } => arguments.iter().collect(),
             Self::Statement { body, setup, .. } => body
                 .iter()
                 .chain(setup)

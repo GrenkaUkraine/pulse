@@ -37,6 +37,9 @@ pub(crate) fn persistent_outputs<'a>(
                         LoweredNode::Expression { expression, .. } => {
                             pending.push((producer, expression))
                         }
+                        LoweredNode::RoutineCall { arguments, .. } => {
+                            pending.extend(arguments.iter().map(|argument| (producer, argument)));
+                        }
                         LoweredNode::Statement { .. }
                             if producer != *consumer
                                 && !flow.before[consumer].contains(&producer) =>

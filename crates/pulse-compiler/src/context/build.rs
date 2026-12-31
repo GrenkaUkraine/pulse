@@ -125,6 +125,7 @@ impl<'a> Context<'a> {
                             Expression {
                                 code: name,
                                 value: None,
+                                calls: BTreeSet::new(),
                             },
                         );
                     }
@@ -150,6 +151,7 @@ impl<'a> Context<'a> {
             execution,
             expressions,
             helpers: BTreeSet::new(),
+            routine_calls: HashMap::new(),
             order,
         })
     }

@@ -6,7 +6,7 @@ use pulse_codegen::{
     module::Type,
     operation::Helper,
 };
-use pulse_core::value::Value;
+use pulse_core::{graph::RoutineParameter, value::Value};
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
@@ -16,7 +16,7 @@ impl Context<'_> {
         id: Uuid,
         step: &Statement,
     ) -> Result<(String, BTreeSet<Helper>), Error> {
-        let result = self.render_expression(id, step.expression())?;
+        let (result, calls) = self.render_expression(id, step.expression())?;
         let code = match step {
             Statement::Evaluate(_) => format!("{};", result.code),
             Statement::Capture { output, .. } => {
@@ -26,14 +26,49 @@ impl Context<'_> {
                 format!("{} = {};", self.variable(id, *data_type)?, result.code)
             }
         };
+        let code = if calls.is_empty() {
+            code
+        } else {
+            let declarations = self.call_declarations(&calls);
+            format!("{{\n    {declarations}\n    {code}\n}}")
+        };
         Ok((code, result.helpers))
+    }
+
+    pub fn return_values(&self, id: Uuid, outputs: &[RoutineParameter]) -> Result<String, Error> {
+        let mut calls = BTreeSet::new();
+        let mut values = Vec::new();
+        for output in outputs {
+            let value = self.input(id, &output.id.to_string())?;
+            calls.extend(value.calls);
+            values.push(value.code);
+        }
+        let mut body = String::new();
+        if !calls.is_empty() {
+            body.push_str("    ");
+            body.push_str(&self.call_declarations(&calls));
+            body.push('\n');
+        }
+        body.push_str(&format!("    return {{{}}};\n", values.join(", ")));
+        Ok(body)
+    }
+
+    pub(super) fn call_declarations(&self, calls: &BTreeSet<Uuid>) -> String {
+        // Dependencies must be declared before lambdas that capture them.
+        self.order
+            .iter()
+            .filter(|id| calls.contains(id))
+            .map(|id| self.routine_calls[id].as_str())
+            .collect::<Vec<_>>()
+            .join("\n    ")
     }
     pub(super) fn render_expression(
         &self,
         id: Uuid,
         expression: &pulse_codegen::expression::Expression,
-    ) -> Result<Rendered, Error> {
-        expression
+    ) -> Result<(Rendered, BTreeSet<Uuid>), Error> {
+        let mut calls = BTreeSet::new();
+        let rendered = expression
             .render(&mut |reference, data_type| {
                 let result = match reference {
                     Reference::Input(port) => self.input(id, port),
@@ -56,6 +91,7 @@ impl Context<'_> {
                     }
                 }
                 .map_err(|error| error.to_string())?;
+                calls.extend(result.calls);
                 Ok(Rendered {
                     code: result.code,
                     constant: result.value.and_then(|value| constant_or_pin(value).ok()),
@@ -65,7 +101,8 @@ impl Context<'_> {
             .map_err(|message| Error::InvalidCodegen {
                 node_id: id,
                 message,
-            })
+            })?;
+        Ok((rendered, calls))
     }
     fn captured(&self, id: Uuid, port: &str) -> Result<Expression, Error> {
         self.expressions
@@ -146,6 +183,7 @@ impl Context<'_> {
         Ok(Expression {
             code,
             value: Some(value),
+            calls: BTreeSet::new(),
         })
     }
 }

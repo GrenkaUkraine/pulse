@@ -10,10 +10,21 @@ use uuid::Uuid;
 pub(crate) fn prune(models: &mut BTreeMap<Uuid, LoweredNode>, inputs: &Inputs, order: &[Uuid]) {
     let mut effectful = HashSet::new();
     for id in order {
-        if let LoweredNode::Expression { output, expression } = &models[id]
-            && has_effects(expression, *id, inputs, &effectful)
-        {
-            effectful.insert((*id, output.clone()));
+        match &models[id] {
+            LoweredNode::Expression { output, expression }
+                if has_effects(expression, *id, inputs, &effectful) =>
+            {
+                effectful.insert((*id, output.clone()));
+            }
+            LoweredNode::RoutineCall {
+                arguments, fields, ..
+            } if arguments
+                .iter()
+                .any(|argument| has_effects(argument, *id, inputs, &effectful)) =>
+            {
+                effectful.extend(fields.iter().map(|(port, _)| (*id, port.clone())));
+            }
+            _ => {}
         }
     }
 
@@ -49,6 +60,11 @@ pub(crate) fn prune(models: &mut BTreeMap<Uuid, LoweredNode>, inputs: &Inputs, o
             LoweredNode::Expression { output, expression } if *output == port => {
                 mark(expression, id, inputs, &mut used, &mut pending);
             }
+            LoweredNode::RoutineCall { arguments, .. } => {
+                for argument in arguments {
+                    mark(argument, id, inputs, &mut used, &mut pending);
+                }
+            }
             LoweredNode::Statement { body, .. } => {
                 if let Some(expression) = body.iter().find_map(|statement| match statement {
                     Statement::Capture { output, expression } if *output == port => {
@@ -64,6 +80,9 @@ pub(crate) fn prune(models: &mut BTreeMap<Uuid, LoweredNode>, inputs: &Inputs, o
     }
     models.retain(|id, model| match model {
         LoweredNode::Expression { output, .. } => used.contains(&(*id, output.clone())),
+        LoweredNode::RoutineCall { fields, .. } => fields
+            .iter()
+            .any(|(port, _)| used.contains(&(*id, port.clone()))),
         LoweredNode::Statement { body, .. } => {
             *body = std::mem::take(body)
                 .into_iter()

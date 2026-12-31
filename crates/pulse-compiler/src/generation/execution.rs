@@ -71,9 +71,12 @@ fn structured_chain(context: &Context<'_>, plan: &StructuredFlow) -> Result<Stri
 }
 
 pub(super) fn line(source: &mut String, indent: usize, value: &str) {
-    source.push_str(&"    ".repeat(indent));
-    source.push_str(value);
-    source.push('\n');
+    let prefix = "    ".repeat(indent);
+    for line in value.split('\n') {
+        source.push_str(&prefix);
+        source.push_str(line);
+        source.push('\n');
+    }
 }
 
 fn merged_chain(context: &Context<'_>, flow: &ControlFlow) -> Result<String, Error> {
@@ -112,7 +115,9 @@ fn merged_chain(context: &Context<'_>, flow: &ControlFlow) -> Result<String, Err
                 jump(&mut source, 3, context.next(*id, when_false), &labels);
                 line(&mut source, 2, "}");
             }
-            LoweredNode::Boundary | LoweredNode::Expression { .. } => {
+            LoweredNode::Boundary
+            | LoweredNode::Expression { .. }
+            | LoweredNode::RoutineCall { .. } => {
                 return Err(Error::InvalidCodegen {
                     node_id: *id,
                     message: "expression cannot appear in an execution chain".to_owned(),

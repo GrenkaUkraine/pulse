@@ -51,7 +51,9 @@ export default function PulseNode({
 		.map((connection) => connection.edgeId)
 		.sort()
 		.join(",");
-	const pinSignature = data.pins.map((pin) => pin.id).join(",");
+	const pinSignature = data.pins
+		.map((pin) => `${pin.id}:${pin.dataType}`)
+		.join(",");
 	useEffect(() => {
 		void connectionSignature;
 		void pinSignature;

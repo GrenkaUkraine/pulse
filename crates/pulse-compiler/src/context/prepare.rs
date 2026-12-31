@@ -72,20 +72,62 @@ impl Context<'_> {
         match model {
             LoweredNode::Boundary | LoweredNode::Entry { .. } => {}
             LoweredNode::Expression { output, expression } => {
-                let rendered = self.render_expression(id, &expression)?;
+                let (rendered, calls) = self.render_expression(id, &expression)?;
                 self.helpers.extend(rendered.helpers);
                 self.expressions.insert(
                     (id, output),
                     Expression {
                         code: rendered.code,
                         value: rendered.constant.map(core_value),
+                        calls,
                     },
                 );
             }
+            LoweredNode::RoutineCall {
+                symbol,
+                arguments,
+                fields,
+            } => {
+                let mut calls = BTreeSet::from([id]);
+                let mut values = Vec::new();
+                for argument in arguments {
+                    let (rendered, dependencies) = self.render_expression(id, &argument)?;
+                    self.helpers.extend(rendered.helpers);
+                    calls.extend(dependencies);
+                    values.push(rendered.code);
+                }
+                let name = format!("pulse_call_{}", id.simple());
+                self.routine_calls.insert(
+                    id,
+                    format!(
+                        "auto {name} = pulse_memoize([&]() {{ return {symbol}({}); }});",
+                        values.join(", ")
+                    ),
+                );
+                for (port, member) in fields {
+                    self.expressions.insert(
+                        (id, port),
+                        Expression {
+                            code: format!("{name}.get().{member}"),
+                            value: None,
+                            calls: calls.clone(),
+                        },
+                    );
+                }
+            }
             LoweredNode::Branch { condition, .. } => {
-                let rendered = self.render_expression(id, &condition)?;
+                let (rendered, calls) = self.render_expression(id, &condition)?;
                 self.helpers.extend(rendered.helpers);
-                self.conditions.insert(id, rendered.code);
+                let condition = if calls.is_empty() {
+                    rendered.code
+                } else {
+                    let declarations = self.call_declarations(&calls);
+                    format!(
+                        "[&]() {{\n    {declarations}\n    return {};\n}}()",
+                        rendered.code
+                    )
+                };
+                self.conditions.insert(id, condition);
             }
             LoweredNode::Statement { body, setup, .. } => {
                 for step in setup {

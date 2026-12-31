@@ -28,6 +28,26 @@ pub fn symbol(signature: &RoutineSignature) -> String {
     format!("pulse_{kind}_{}", signature.id.simple())
 }
 
+pub fn result_type(signature: &RoutineSignature) -> String {
+    format!("{}_result", symbol(signature))
+}
+
+pub fn result_fields(signature: &RoutineSignature) -> impl Iterator<Item = String> + '_ {
+    signature.outputs.iter().enumerate().map(|(index, output)| {
+        let name = output
+            .name
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("_");
+        if name.is_empty() {
+            format!("out_{}", index + 1)
+        } else {
+            format!("out_{}_{name}", index + 1)
+        }
+    })
+}
+
 fn data_port(
     id: String,
     title: String,
@@ -98,20 +118,20 @@ pub fn definition(signature: &RoutineSignature, role: RoutinePortNode) -> NodeDe
             ));
         }
     }
-    if let Some(result) = signature.return_type
-        && role != RoutinePortNode::Inputs
-    {
-        ports.push(data_port(
-            "result".to_owned(),
-            "Result".to_owned(),
-            result,
-            if role == RoutinePortNode::Call {
-                PortDirection::Output
-            } else {
-                PortDirection::Input
-            },
-            false,
-        ));
+    if role != RoutinePortNode::Inputs {
+        for output in &signature.outputs {
+            ports.push(data_port(
+                output.id.to_string(),
+                output.name.clone(),
+                output.data_type,
+                if role == RoutinePortNode::Call {
+                    PortDirection::Output
+                } else {
+                    PortDirection::Input
+                },
+                false,
+            ));
+        }
     }
     NodeDefinition {
         id: role.type_id(signature.id),
@@ -150,41 +170,45 @@ pub fn definition(signature: &RoutineSignature, role: RoutinePortNode) -> NodeDe
 }
 
 pub fn lower(signature: &RoutineSignature, role: RoutinePortNode) -> LoweredNode {
-    let result = signature.return_type.map(cpp_type);
-    let call = || Expression::Call {
-        function: Function {
-            symbol: symbol(signature),
-            parameters: Vec::new(),
-            returns: result.unwrap_or(Type::Void),
-            effects: if result.is_some() {
-                Effects::Pure
-            } else {
-                Effects::Io
-            },
-            module: String::new(),
-        },
-        arguments: signature
+    let arguments = || {
+        signature
             .parameters
             .iter()
             .map(|parameter| {
                 Expression::input(parameter.id.to_string(), cpp_type(parameter.data_type))
             })
-            .collect(),
+            .collect()
+    };
+    let call_event = || Expression::Call {
+        function: Function {
+            symbol: symbol(signature),
+            parameters: Vec::new(),
+            returns: Type::Void,
+            effects: Effects::Io,
+            module: String::new(),
+        },
+        arguments: arguments(),
     };
     match role {
         RoutinePortNode::Call if signature.is_event() => LoweredNode::Statement {
             entry: "exec_in".to_owned(),
             next: "exec_out".to_owned(),
-            body: vec![Statement::Evaluate(call())],
+            body: vec![Statement::Evaluate(call_event())],
             setup: Vec::new(),
         },
         RoutinePortNode::Inputs if signature.is_event() => LoweredNode::Entry {
             target: EntryTarget::Event,
             next: "exec_out".to_owned(),
         },
-        RoutinePortNode::Call => LoweredNode::Expression {
-            output: "result".to_owned(),
-            expression: call(),
+        RoutinePortNode::Call => LoweredNode::RoutineCall {
+            symbol: symbol(signature),
+            arguments: arguments(),
+            fields: signature
+                .outputs
+                .iter()
+                .map(|output| output.id.to_string())
+                .zip(result_fields(signature))
+                .collect(),
         },
         RoutinePortNode::Inputs | RoutinePortNode::Return => LoweredNode::Boundary,
     }

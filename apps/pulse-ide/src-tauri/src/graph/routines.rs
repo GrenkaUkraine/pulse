@@ -22,7 +22,7 @@ impl EditorState {
                 section,
                 folder_id,
                 parameters: Vec::new(),
-                return_type: None,
+                outputs: Vec::new(),
             },
         })?;
         self.active_routine = Some(id);
@@ -87,7 +87,7 @@ fn update_nodes(graph: &mut Graph, signature: &RoutineSignature) -> Result<(), S
         .collect();
     for (old, role) in nodes {
         if role == RoutinePortNode::Call && !signature.is_callable() {
-            return Err("Remove call nodes before removing the result".to_owned());
+            return Err("Remove call nodes before removing all outputs".to_owned());
         }
         let mut node = definition(signature, role)
             .instantiate(old.position().clone())

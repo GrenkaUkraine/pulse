@@ -52,7 +52,7 @@ export interface RoutineSignature {
 	folderId: string | null;
 	parameters: RoutineParameter[];
 	section: ProjectFolderSection;
-	returnType: RoutineDataType | null;
+	outputs: RoutineParameter[];
 }
 
 export interface GraphSnapshot {

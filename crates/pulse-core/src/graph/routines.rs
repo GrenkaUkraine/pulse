@@ -57,7 +57,7 @@ pub struct RoutineSignature {
     pub folder_id: Option<Uuid>,
     pub parameters: Vec<RoutineParameter>,
     pub section: ProjectFolderSection,
-    pub return_type: Option<VariableType>,
+    pub outputs: Vec<RoutineParameter>,
 }
 
 impl RoutineSignature {
@@ -66,7 +66,7 @@ impl RoutineSignature {
     }
 
     pub fn is_callable(&self) -> bool {
-        self.is_event() || self.return_type.is_some()
+        self.is_event() || !self.outputs.is_empty()
     }
 
     pub fn boundary_roles(&self) -> impl Iterator<Item = RoutinePortNode> {
@@ -105,7 +105,7 @@ impl Graph {
     ) -> Result<(), Error> {
         signature.name = signature.name.trim().to_owned();
         let (kind, section) = if signature.is_event() {
-            if signature.return_type.is_some() {
+            if !signature.outputs.is_empty() {
                 return Err(Error::InvalidRoutine(
                     "Events cannot return a value".to_owned(),
                 ));
@@ -138,16 +138,21 @@ impl Graph {
             )));
         }
         let mut ids = HashSet::new();
-        let mut names = HashSet::new();
-        for parameter in &mut signature.parameters {
-            parameter.name = parameter.name.trim().to_owned();
-            if parameter.name.is_empty() {
-                return Err(Error::Empty("Parameter name".to_owned()));
-            }
-            if !ids.insert(parameter.id) || !names.insert(parameter.name.clone()) {
-                return Err(Error::InvalidRoutine(
-                    "Parameter names and IDs must be unique".to_owned(),
-                ));
+        for (pins, kind) in [
+            (&mut signature.parameters, "Input"),
+            (&mut signature.outputs, "Output"),
+        ] {
+            let mut names = HashSet::new();
+            for pin in pins {
+                pin.name = pin.name.trim().to_owned();
+                if pin.name.is_empty() {
+                    return Err(Error::Empty(format!("{kind} name")));
+                }
+                if !ids.insert(pin.id) || !names.insert(pin.name.clone()) {
+                    return Err(Error::InvalidRoutine(format!(
+                        "{kind} names and pin IDs must be unique"
+                    )));
+                }
             }
         }
         Ok(())
