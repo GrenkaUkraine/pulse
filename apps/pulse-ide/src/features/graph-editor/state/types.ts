@@ -35,7 +35,7 @@ export interface GraphState {
 	diagnostics: GraphDiagnostic[];
 	saving: boolean;
 	closeProject: () => Promise<boolean>;
-	saveProject: () => Promise<boolean>;
+	saveProject: (options?: { choosePath?: boolean }) => Promise<boolean>;
 	mutate: (action: GraphAction) => Promise<boolean>;
 	onNodesChange: (changes: NodeChange<PulseNodeType>[]) => void;
 	onEdgesChange: (changes: EdgeChange[]) => void;

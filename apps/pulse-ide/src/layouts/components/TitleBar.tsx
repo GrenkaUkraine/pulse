@@ -38,6 +38,7 @@ export default function TitleBar() {
 		closeMenu(
 			id !== "new-project" &&
 				id !== "open-project" &&
+				id !== "save-project-as" &&
 				!id.startsWith("recent:"),
 		);
 		if (action) void Promise.resolve().then(action).catch(console.error);

@@ -6,9 +6,9 @@ import { blurActiveInput, commitActiveInput } from "./project.inputs";
 
 let selectingProject = false;
 
-export async function saveCurrentProject(): Promise<boolean> {
+export async function saveCurrentProject(choosePath = false): Promise<boolean> {
 	if (!(await commitActiveInput())) return false;
-	return useGraphStore.getState().saveProject();
+	return useGraphStore.getState().saveProject({ choosePath });
 }
 
 export async function openProjectFromFile(): Promise<boolean> {

@@ -13,6 +13,7 @@ export function saveProject(
 
 export async function selectSaveProjectFile(
 	name: string,
+	currentPath?: string | null,
 ): Promise<string | null> {
 	const fileName =
 		Array.from(name, (character) =>
@@ -23,8 +24,9 @@ export async function selectSaveProjectFile(
 			.join("")
 			.replace(/[. ]+$/, "") || "Untitled";
 	return save({
-		title: "Save Project",
-		defaultPath: await join(await documentDir(), `${fileName}.pulse`),
+		title: currentPath === undefined ? "Save Project" : "Save Project As",
+		defaultPath:
+			currentPath ?? (await join(await documentDir(), `${fileName}.pulse`)),
 		filters: [{ name: "Pulse Project", extensions: ["pulse"] }],
 	});
 }

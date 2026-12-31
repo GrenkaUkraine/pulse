@@ -39,7 +39,10 @@ export default function MenuItems({
 		if (item.type === "submenu") {
 			return (
 				<Menubar.Sub key={item.id}>
-					<Menubar.SubTrigger className={menuItemClassName}>
+					<Menubar.SubTrigger
+						disabled={item.disabled}
+						className={menuItemClassName}
+					>
 						<span className={menuIconClassName} />
 						<span className="min-w-0 flex-1 truncate">{item.label}</span>
 						<ChevronRightIcon aria-hidden="true" className="size-3.5" />

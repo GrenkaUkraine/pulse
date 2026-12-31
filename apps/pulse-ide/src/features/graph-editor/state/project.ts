@@ -117,7 +117,7 @@ export function createProjectActions(
 				return false;
 			}
 		},
-		async saveProject() {
+		async saveProject({ choosePath = false } = {}) {
 			const { graphId, projectPath, project, status } = get();
 			if (
 				get().openingProject ||
@@ -130,9 +130,13 @@ export function createProjectActions(
 			set({ saving: true });
 			try {
 				if (!(await flushChanges())) return false;
-				const path = projectPath
-					? undefined
-					: await selectSaveProjectFile(project.name);
+				const path =
+					choosePath || !projectPath
+						? await selectSaveProjectFile(
+								project.name,
+								choosePath ? projectPath : undefined,
+							)
+						: undefined;
 				if (path === null) return false;
 				const job = session.queue.then(async () => {
 					const snapshot = await saveProject(graphId, path);
@@ -143,6 +147,10 @@ export function createProjectActions(
 				return await job;
 			} catch (error) {
 				console.error("Failed to save project:", error);
+				await message(String(error), {
+					title: "Unable to save project",
+					kind: "error",
+				}).catch(console.error);
 				return false;
 			} finally {
 				set({ saving: false });

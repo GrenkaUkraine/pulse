@@ -13,7 +13,10 @@ export const defaultShortcuts: Record<ShortcutId, ShortcutDefinition> = {
 	},
 	"cancel-build": { title: "Cancel Build", bindings: [] },
 	"prepare-project": { title: "Prepare Project Environment", bindings: [] },
-	"new-project": { title: "New Project", bindings: [] },
+	"new-project": {
+		title: "New Project",
+		bindings: [{ code: "KeyN", primary: true }],
+	},
 	"open-project": {
 		title: "Open Project",
 		bindings: [{ code: "KeyO", primary: true }],
@@ -24,10 +27,14 @@ export const defaultShortcuts: Record<ShortcutId, ShortcutDefinition> = {
 		bindings: [{ code: "KeyS", primary: true }],
 		allowInInput: true,
 	},
-	"save-all": {
-		title: "Save All",
+	"save-project-as": {
+		title: "Save Project As",
 		bindings: [{ code: "KeyS", primary: true, shift: true }],
 		allowInInput: true,
+	},
+	"close-project": {
+		title: "Close Project",
+		bindings: [{ code: "KeyW", primary: true }],
 	},
 	undo: { title: "Undo", bindings: [{ code: "KeyZ", primary: true }] },
 	redo: {

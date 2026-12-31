@@ -7,7 +7,8 @@ let active = false;
 export async function withProjectGuard(
 	action: () => Promise<unknown>,
 ): Promise<boolean> {
-	if (active || useGraphStore.getState().saving) return false;
+	const { saving, openingProject, transitioning } = useGraphStore.getState();
+	if (active || saving || openingProject || transitioning) return false;
 	active = true;
 	try {
 		blurActiveInput();
@@ -15,7 +16,6 @@ export async function withProjectGuard(
 		useGraphStore.setState({ transitioning: true });
 		if (!(await committed)) return false;
 		const state = useGraphStore.getState();
-		if (state.status !== "ready") return false;
 		if (state.dirty) {
 			const result = await message(
 				`Save changes to "${state.project?.name ?? "Untitled"}"?`,
@@ -32,6 +32,10 @@ export async function withProjectGuard(
 		return (await action()) !== false;
 	} catch (error) {
 		console.error("Project action cancelled:", error);
+		await message(String(error), {
+			title: "Unable to complete project action",
+			kind: "error",
+		}).catch(console.error);
 		return false;
 	} finally {
 		useGraphStore.setState({ transitioning: false });

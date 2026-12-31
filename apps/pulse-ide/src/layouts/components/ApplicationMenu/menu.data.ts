@@ -44,7 +44,12 @@ const applicationMenus: MenuDefinition[] = [
 					},
 				],
 			},
-			{ type: "item", id: "close-project", label: "Close Project" },
+			{
+				type: "item",
+				id: "close-project",
+				label: "Close Project",
+				shortcut: "close-project",
+			},
 			{ type: "separator", id: "file-save" },
 			{
 				type: "item",
@@ -54,9 +59,9 @@ const applicationMenus: MenuDefinition[] = [
 			},
 			{
 				type: "item",
-				id: "save-all",
-				label: "Save All",
-				shortcut: "save-all",
+				id: "save-project-as",
+				label: "Save Project As…",
+				shortcut: "save-project-as",
 			},
 			{ type: "separator", id: "file-settings" },
 			{
@@ -195,10 +200,16 @@ const applicationMenus: MenuDefinition[] = [
 	},
 ];
 
+interface FileMenuState {
+	busy: boolean;
+	canSave: boolean;
+	canClose: boolean;
+}
+
 export function getApplicationMenus(
 	recentProjects: RecentProject[],
+	{ busy, canSave, canClose }: FileMenuState,
 ): MenuDefinition[] {
-	if (!recentProjects.length) return applicationMenus;
 	const recentItems: MenuEntry[] = recentProjects.map(({ path, name }) => ({
 		type: "item",
 		id: `recent:${path}`,
@@ -206,24 +217,45 @@ export function getApplicationMenus(
 		title: path,
 		action: () => openRecentProject(path),
 	}));
-	recentItems.push(
-		{ type: "separator", id: "recent-separator" },
-		{
-			type: "item",
-			id: "clear-recent-projects",
-			label: "Clear Recent",
-			action: () => useRecentProjectsStore.getState().clearProjects(),
-		},
-	);
+	if (recentItems.length) {
+		recentItems.push(
+			{ type: "separator", id: "recent-separator" },
+			{
+				type: "item",
+				id: "clear-recent-projects",
+				label: "Clear Recent",
+				action: () => useRecentProjectsStore.getState().clearProjects(),
+			},
+		);
+	}
+
 	return applicationMenus.map((menu) =>
 		menu.id === "file"
 			? {
 					...menu,
-					items: menu.items.map((item) =>
-						item.type === "submenu" && item.id === "recent-projects"
-							? { ...item, items: recentItems }
-							: item,
-					),
+					items: menu.items.map((item) => {
+						if (item.type === "submenu" && item.id === "recent-projects")
+							return {
+								...item,
+								disabled: busy,
+								items: recentItems.length ? recentItems : item.items,
+							};
+						if (item.type === "submenu" && item.id === "new")
+							return { ...item, disabled: busy };
+						if (item.type !== "item") return item;
+						switch (item.id) {
+							case "save-project":
+							case "save-project-as":
+								return { ...item, disabled: busy || !canSave };
+							case "close-project":
+								return { ...item, disabled: busy || !canClose };
+							case "open-project":
+							case "exit":
+								return { ...item, disabled: busy };
+							default:
+								return item;
+						}
+					}),
 				}
 			: menu,
 	);

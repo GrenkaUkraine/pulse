@@ -38,7 +38,6 @@ type ApplicationCommandId =
 	| "serial-monitor"
 	| "run"
 	| "errors"
-	| "close-project"
 	| "exit";
 
 const commands: Partial<Record<ApplicationCommandId, () => unknown>> = {
@@ -55,7 +54,7 @@ const commands: Partial<Record<ApplicationCommandId, () => unknown>> = {
 	exit: closeApplication,
 	"open-project": openProjectFromFile,
 	"save-project": saveCurrentProject,
-	"save-all": saveCurrentProject,
+	"save-project-as": () => saveCurrentProject(true),
 	undo: () => changeHistory("undo"),
 	redo: () => changeHistory("redo"),
 	cut: () => copyGraphSelection(true),

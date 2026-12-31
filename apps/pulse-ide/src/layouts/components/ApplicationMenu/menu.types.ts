@@ -19,6 +19,7 @@ export type MenuEntry =
 			id: string;
 			label: string;
 			items: MenuEntry[];
+			disabled?: boolean;
 	  };
 
 export interface MenuDefinition {
