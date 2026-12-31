@@ -1,33 +1,13 @@
 import { Badge, Text } from "@radix-ui/themes";
 import { useReactFlow } from "@xyflow/react";
 import { useGraphStore } from "../graph-editor/graph.store";
+import { focusGraphNodes } from "../graph-editor/graph-focus";
 import DiagnosticItem from "./DiagnosticItem";
 
 export default function ErrorsPanel() {
 	const diagnostics = useGraphStore((state) => state.diagnostics);
 	const nodes = useGraphStore((state) => state.nodes);
-	const edges = useGraphStore((state) => state.edges);
-	const onEdgesChange = useGraphStore((state) => state.onEdgesChange);
-	const onNodesChange = useGraphStore((state) => state.onNodesChange);
 	const { fitView } = useReactFlow();
-	function focusNodes(ids: string[]) {
-		onEdgesChange(
-			edges.map((edge) => ({ type: "select", id: edge.id, selected: false })),
-		);
-		onNodesChange(
-			nodes.map((node) => ({
-				type: "select",
-				id: node.id,
-				selected: ids.includes(node.id),
-			})),
-		);
-		void fitView({
-			nodes: ids.map((id) => ({ id })),
-			padding: 0.5,
-			maxZoom: 1.25,
-			duration: 200,
-		});
-	}
 	return (
 		<>
 			<div className="flex shrink-0 items-center gap-ui-3 px-ui-3 h-12">
@@ -62,7 +42,11 @@ export default function ErrorsPanel() {
 							portTitle={port?.title ?? diagnostic.portId ?? undefined}
 							onSelect={
 								affected.length
-									? () => focusNodes(affected.map((node) => node.id))
+									? () =>
+											focusGraphNodes(
+												affected.map((node) => node.id),
+												fitView,
+											)
 									: undefined
 							}
 						/>

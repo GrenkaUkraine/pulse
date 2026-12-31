@@ -2,9 +2,11 @@ import { MagnifyingGlassIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { DropdownMenu, ScrollArea, Text, TextField } from "@radix-ui/themes";
 import { useReactFlow, useStoreApi } from "@xyflow/react";
 import { useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import PanelContainer from "../../shared/ui/PanelContainer";
 import { ToolbarButton } from "../../shared/ui/ToolbarButton";
 import { useGraphStore } from "../graph-editor/graph.store";
+import { focusGraphNodes } from "../graph-editor/graph-focus";
 import { useCatalogStore } from "../node-catalog/catalog.store";
 import VariableListItem from "./VariableListItem";
 import {
@@ -30,6 +32,17 @@ export default function VariablesPanel({
 	const select = useGraphStore((state) => state.selectVariable);
 	const mutate = useGraphStore((state) => state.mutate);
 	const pending = useGraphStore((state) => state.pending > 0);
+	const referencedVariables = useGraphStore(
+		useShallow(
+			(state) =>
+				new Set(
+					state.nodes.flatMap(({ data }) =>
+						data.variableId ? [data.variableId] : [],
+					),
+				),
+		),
+	);
+
 	const ready = useGraphStore(
 		(state) =>
 			state.status === "ready" && !state.openingProject && !state.transitioning,
@@ -56,7 +69,14 @@ export default function VariablesPanel({
 			selectVariable(variable.id);
 		}
 	}
-	const { getNodes, getViewport } = useReactFlow();
+	const { fitView, getNodes, getViewport } = useReactFlow();
+	function findReferences(variableId: string) {
+		const ids = useGraphStore
+			.getState()
+			.nodes.filter(({ data }) => data.variableId === variableId)
+			.map(({ id }) => id);
+		focusGraphNodes(ids, fitView);
+	}
 	const store = useStoreApi();
 	function addNode(variable: VariableDefinition, operation: VariableOperation) {
 		const { width, height } = store.getState();
@@ -142,6 +162,11 @@ export default function VariablesPanel({
 								void mutate({ type: "deleteVariable", variableId: variable.id })
 							}
 							onAddNode={(operation) => addNode(variable, operation)}
+							onFindReferences={
+								ready && referencedVariables.has(variable.id)
+									? () => findReferences(variable.id)
+									: undefined
+							}
 						/>
 					))}
 				</ul>

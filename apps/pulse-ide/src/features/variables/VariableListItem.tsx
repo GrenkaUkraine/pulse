@@ -13,6 +13,7 @@ interface VariableListItemProps {
 	selected: boolean;
 	onSelect: () => void;
 	onDelete: () => void;
+	onFindReferences?: () => void;
 	onAddNode: (operation: VariableOperation) => void;
 }
 
@@ -21,6 +22,7 @@ export default function VariableListItem({
 	selected,
 	onSelect,
 	onDelete,
+	onFindReferences,
 	onAddNode,
 }: VariableListItemProps) {
 	const type = useCatalogStore((state) => state.dataTypes?.[variable.dataType]);
@@ -80,6 +82,13 @@ export default function VariableListItem({
 							Add Setter
 						</ContextMenu.Item>
 					)}
+					<ContextMenu.Separator />
+					<ContextMenu.Item
+						disabled={!onFindReferences}
+						onSelect={onFindReferences}
+					>
+						Find References
+					</ContextMenu.Item>
 					<ContextMenu.Separator />
 					<ContextMenu.Item color="red" onSelect={onDelete}>
 						Delete
