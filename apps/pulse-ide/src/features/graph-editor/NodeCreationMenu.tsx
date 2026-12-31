@@ -12,15 +12,18 @@ import {
 	recentNodeLimit,
 	useCatalogStore,
 } from "../node-catalog/catalog.store";
-import { canConnectPins, findNodePin } from "./connection-preview";
+import { findNodePin } from "./connection-preview";
 import { useGraphStore } from "./graph.store";
 import {
 	hasGraphClipboard,
 	pasteGraphSelection,
 	setGraphSelection,
 } from "./graph-clipboard";
-import type { NodeDefinition, NodePinDefinition } from "./node.types";
-import { resolveNodePins } from "./pin-groups";
+import {
+	type Choice,
+	groupChoices,
+	searchNodeChoices,
+} from "./node-creation-options";
 
 export interface NodeCreationRequest {
 	graphId: string;
@@ -28,29 +31,6 @@ export interface NodeCreationRequest {
 	position: XYPosition;
 	from?: { nodeId: string; portId: string };
 	wire?: { start: XYPosition; fromType: HandleType; pinType?: PinType };
-}
-
-interface Choice {
-	node: NodeDefinition;
-	pin?: NodePinDefinition;
-	showPort: boolean;
-}
-
-function groupChoices(choices: Choice[]) {
-	const categories = new Map<
-		string,
-		{ id: string; title: string; choices: Choice[] }
-	>();
-	for (const choice of choices) {
-		const { id, title } = choice.node.category;
-		let category = categories.get(id);
-		if (!category) {
-			category = { id, title, choices: [] };
-			categories.set(id, category);
-		}
-		category.choices.push(choice);
-	}
-	return [...categories.values()];
 }
 
 export default function NodeCreationMenu({
@@ -62,6 +42,8 @@ export default function NodeCreationMenu({
 }) {
 	const flow = useStoreApi();
 	const definitions = useCatalogStore((state) => state.definitions);
+	const graphDefinitions = useGraphStore((state) => state.nodeDefinitions);
+	const variables = useGraphStore((state) => state.variables);
 	const recentNodeIds = useCatalogStore((state) => state.recentNodeIds);
 	const origin = useGraphStore((state) =>
 		findNodePin(
@@ -86,46 +68,27 @@ export default function NodeCreationMenu({
 		return () => window.removeEventListener("pointerdown", dismiss, true);
 	}, [onClose]);
 	const search = query.toLowerCase().trim();
-	const words = search.split(/\s+/);
-	const matches: Choice[] = definitions.flatMap((node) => {
-		const description = [
-			node.title,
-			node.category.title,
-			node.description,
-			node.id,
-		]
-			.join(" ")
-			.toLowerCase();
-		const pins: (NodePinDefinition | undefined)[] = request.from
-			? origin
-				? resolveNodePins(node, {}).filter((pin) =>
-						origin.direction === "output"
-							? canConnectPins(origin, pin)
-							: canConnectPins(pin, origin),
-					)
-				: []
-			: [undefined];
-		return pins
-			.filter((pin) => {
-				const text =
-					`${description} ${pin?.title ?? pin?.id ?? ""}`.toLowerCase();
-				return words.every((word) => text.includes(word));
-			})
-			.map((pin) => ({ node, pin, showPort: pins.length > 1 }));
-	});
+	const matches = searchNodeChoices(
+		definitions,
+		graphDefinitions,
+		variables,
+		search,
+		Boolean(request.from),
+		origin,
+	);
 	const recentIds = recentNodeIds
-		.filter((id) => matches.some(({ node }) => node.id === id))
+		.filter((id) => matches.some((choice) => choice.key === id))
 		.slice(0, recentNodeLimit);
 	const recent = recentIds.flatMap((id) =>
 		matches
-			.filter(({ node }) => node.id === id)
+			.filter((choice) => choice.key === id)
 			.map((choice) => ({ ...choice })),
 	);
 	const categories = request.from ? [] : groupChoices(matches);
 	const isExpanded = (id: string) =>
 		Boolean(search) || expandedCategories.includes(id);
 	const remaining = request.from
-		? matches.filter(({ node }) => !recentIds.includes(node.id))
+		? matches.filter((choice) => !recentIds.includes(choice.key))
 		: [];
 	const choices = [
 		...recent,
@@ -150,12 +113,12 @@ export default function NodeCreationMenu({
 				: undefined;
 		if (!connection) onClose();
 		try {
-			await state.mutate({
-				type: "createNode",
-				typeId: choice.node.id,
-				position: request.position,
-				connection,
-			});
+			const placement = { position: request.position, connection };
+			await state.mutate(
+				choice.variable
+					? { type: "createVariableNode", ...choice.variable, ...placement }
+					: { type: "createNode", typeId: choice.node.id, ...placement },
+			);
 		} finally {
 			if (connection) onClose();
 		}
@@ -176,7 +139,7 @@ export default function NodeCreationMenu({
 		const Icon = getNodeIcon(node.icon);
 		return (
 			<button
-				key={`${node.id}:${pin?.id ?? ""}`}
+				key={`${choice.key}:${pin?.id ?? ""}`}
 				id={`${listId}-${i}`}
 				type="button"
 				role="option"
@@ -193,7 +156,7 @@ export default function NodeCreationMenu({
 					aria-hidden="true"
 					className={cn("size-4 shrink-0", nodeIconColors[node.kind])}
 				/>
-				<span className="min-w-0 flex-1 truncate">{node.title}</span>
+				<span className="min-w-0 flex-1 truncate">{choice.title}</span>
 				{showPort && pin && (
 					<span className="max-w-[40%] truncate text-ui-muted">
 						{pin.title ?? pin.id}

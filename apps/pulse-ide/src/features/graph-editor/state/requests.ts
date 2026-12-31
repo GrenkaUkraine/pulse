@@ -1,4 +1,7 @@
-import { useCatalogStore } from "../../node-catalog/catalog.store";
+import {
+	useCatalogStore,
+	variableNodeKey,
+} from "../../node-catalog/catalog.store";
 import { findNodePin, previewConnection } from "../connection-preview";
 import { applyGraphAction, getGraph, type PulseEdgeType } from "../graph.api";
 import type {
@@ -141,8 +144,14 @@ export function createGraphRequests(
 					session.pendingConnections.delete(sequence);
 					clearPendingMoves();
 					applySnapshot(snapshot);
-					if (action.type === "createNode")
-						useCatalogStore.getState().rememberNode(action.typeId);
+					const catalog = useCatalogStore.getState();
+					if (action.type === "createNode") {
+						catalog.rememberNode(action.typeId);
+					} else if (action.type === "createVariableNode") {
+						catalog.rememberNode(
+							variableNodeKey(action.variableId, action.operation),
+						);
+					}
 
 					return true;
 				} catch (reason) {

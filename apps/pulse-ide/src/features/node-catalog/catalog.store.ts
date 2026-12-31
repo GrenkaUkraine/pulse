@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { NodeDefinition } from "../graph-editor/node.types";
+import type { VariableOperation } from "../variables/variable.types";
 import {
 	getNodeCatalog,
 	type PinType,
@@ -9,11 +10,18 @@ import {
 export const recentNodeLimit = 3;
 const recentHistoryLimit = 12;
 
+export function variableNodeKey(
+	variableId: string,
+	operation: VariableOperation,
+) {
+	return `variable:${variableId}:${operation}`;
+}
+
 interface CatalogState {
 	definitions: NodeDefinition[];
 	dataTypes: StandardTypes | null;
 	recentNodeIds: string[];
-	rememberNode: (typeId: string) => void;
+	rememberNode: (key: string) => void;
 	status: "idle" | "loading" | "ready" | "error";
 	error: string | null;
 	loadCatalog: (reload?: boolean) => Promise<void>;
@@ -25,12 +33,12 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
 	definitions: [],
 	dataTypes: null,
 	recentNodeIds: [],
-	rememberNode(typeId) {
+	rememberNode(key) {
 		set(({ recentNodeIds }) => ({
-			recentNodeIds: [
-				typeId,
-				...recentNodeIds.filter((id) => id !== typeId),
-			].slice(0, recentHistoryLimit),
+			recentNodeIds: [key, ...recentNodeIds.filter((id) => id !== key)].slice(
+				0,
+				recentHistoryLimit,
+			),
 		}));
 	},
 	status: "idle",

@@ -2,7 +2,7 @@ use super::{GraphConnection, NodeInstance, pin_groups::edit_group_pin};
 use crate::ipc_value::{IpcValue, IpcVariable};
 use pulse_core::{
     graph::Graph,
-    node::NodePosition,
+    node::{Node, NodePosition},
     port::PortDirection,
     project::PinMode,
     variable::{Variable, VariableOperation, VariableStorage, VariableType},
@@ -59,6 +59,7 @@ pub(crate) enum GraphAction {
         variable_id: Uuid,
         operation: VariableOperation,
         position: NodePosition,
+        connection: Option<NewNodeConnection>,
     },
     SetSerialBaudRate {
         baud_rate: Option<u32>,
@@ -199,6 +200,7 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
             variable_id,
             operation,
             position,
+            connection,
         } => {
             position.validate().map_err(|error| error.to_string())?;
             let variable = graph
@@ -207,7 +209,7 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
             let node = variable
                 .instantiate(operation, position)
                 .map_err(|error| error.to_string())?;
-            graph.add_node(node).map_err(|error| error.to_string())?;
+            add_new_node(graph, node, connection.as_ref())?;
         }
         GraphAction::SetSerialBaudRate { baud_rate } => graph
             .set_serial_baud_rate(baud_rate)
@@ -244,11 +246,7 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
         } => {
             position.validate().map_err(|error| error.to_string())?;
             let node = catalog::create(&type_id, position).map_err(|error| error.to_string())?;
-            let new_node_id = node.id();
-            graph.add_node(node).map_err(|error| error.to_string())?;
-            if let Some(connection) = connection {
-                connect_new_node(graph, new_node_id, &connection)?;
-            }
+            add_new_node(graph, node, connection.as_ref())?;
         }
         GraphAction::PasteElements { nodes, edges } => {
             let board = graph
@@ -342,11 +340,16 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
     Ok(())
 }
 
-fn connect_new_node(
+fn add_new_node(
     graph: &mut Graph,
-    new_node_id: Uuid,
-    connection: &NewNodeConnection,
+    node: Node,
+    connection: Option<&NewNodeConnection>,
 ) -> Result<(), String> {
+    let new_node_id = node.id();
+    graph.add_node(node).map_err(|error| error.to_string())?;
+    let Some(connection) = connection else {
+        return Ok(());
+    };
     let existing = graph
         .get_node(connection.node_id)
         .ok_or_else(|| format!("Node {} does not exist", connection.node_id))?;
