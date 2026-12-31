@@ -14,6 +14,14 @@ export function snapshotState(
 	session: GraphSession,
 ): Partial<GraphState> {
 	definitions = [...definitions, ...snapshot.variableNodeDefinitions];
+	const definitionsById = new Map<string, NodeDefinition>();
+	for (const definition of definitions) {
+		if (!definitionsById.has(definition.id))
+			definitionsById.set(definition.id, definition);
+	}
+	const variablesById = new Map(
+		snapshot.variables.map((variable) => [variable.id, variable]),
+	);
 	const errorNodeIds = new Set(
 		snapshot.diagnostics.flatMap((diagnostic) => diagnostic.nodeIds),
 	);
@@ -30,12 +38,12 @@ export function snapshotState(
 				.join(" · "),
 		}));
 	const nodes: PulseNodeType[] = snapshot.nodes.map((instance) => {
-		const definition = definitions.find((item) => item.id === instance.typeId);
+		const definition = definitionsById.get(instance.typeId);
 		if (!definition) throw new Error(`Unknown node type: ${instance.typeId}`);
 		const old = existingNodes.get(instance.id);
-		const variable = snapshot.variables.find(
-			(item) => item.id === instance.variableId,
-		);
+		const variable = instance.variableId
+			? variablesById.get(instance.variableId)
+			: undefined;
 		return {
 			...old,
 			id: instance.id,
@@ -75,9 +83,8 @@ export function snapshotState(
 		nodeDefinitions: definitions,
 		selectedVariableId:
 			previous.graphId === snapshot.id &&
-			snapshot.variables.some(
-				(variable) => variable.id === previous.selectedVariableId,
-			)
+			previous.selectedVariableId !== null &&
+			variablesById.has(previous.selectedVariableId)
 				? previous.selectedVariableId
 				: null,
 		graphId: snapshot.id,
