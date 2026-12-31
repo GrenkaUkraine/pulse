@@ -1,7 +1,6 @@
 use crate::graph::{GraphConnection, NodeInstance};
 use pulse_core::variable::Variable;
 use pulse_core::{graph::Graph, project::ProjectPin};
-use pulse_nodes::catalog;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -84,55 +83,12 @@ impl ProjectFile {
             }
         }
         for instance in self.graph.nodes {
-            instance
-                .position
-                .validate()
+            graph
+                .add_node(instance.into_node(board)?)
                 .map_err(|error| error.to_string())?;
-            let definition = catalog::find(&instance.type_id)
-                .ok_or_else(|| format!("Unknown node type: {}", instance.type_id))?;
-            if definition
-                .requirements
-                .as_ref()
-                .is_some_and(|requirements| !requirements.matches(board))
-            {
-                return Err(format!(
-                    "Node {} is not available for this board",
-                    instance.type_id
-                ));
-            }
-            let mut node = definition
-                .instantiate_groups(
-                    instance.position,
-                    if instance.pin_groups.is_empty() {
-                        definition.initial_groups()
-                    } else {
-                        instance.pin_groups
-                    },
-                )
-                .map_err(|error| error.to_string())?
-                .with_id(instance.id);
-            if let Some(variable_id) = instance.variable_id {
-                node = node.with_variable(variable_id);
-            }
-            node.set_label(instance.label)
-                .map_err(|error| error.to_string())?;
-            node.set_enabled(instance.enabled);
-            for (id, value) in instance.values {
-                node.set_value(&id, value)
-                    .map_err(|error| error.to_string())?;
-            }
-            graph.add_node(node).map_err(|error| error.to_string())?;
         }
         for connection in self.graph.connections {
-            graph
-                .connect_with_id(
-                    connection.id,
-                    connection.source,
-                    &connection.source_handle,
-                    connection.target,
-                    &connection.target_handle,
-                )
-                .map_err(|error| error.to_string())?;
+            connection.add_to(&mut graph)?;
         }
         Ok(graph)
     }

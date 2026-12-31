@@ -74,6 +74,12 @@ export const applicationMenus: MenuDefinition[] = [
 			{ type: "item", id: "cut", label: "Cut", shortcut: "cut" },
 			{ type: "item", id: "copy", label: "Copy", shortcut: "copy" },
 			{ type: "item", id: "paste", label: "Paste", shortcut: "paste" },
+			{
+				type: "item",
+				id: "duplicate",
+				label: "Duplicate",
+				shortcut: "duplicate",
+			},
 			{ type: "item", id: "delete", label: "Delete", shortcut: "delete" },
 			{ type: "separator", id: "edit-selection" },
 			{
@@ -81,6 +87,12 @@ export const applicationMenus: MenuDefinition[] = [
 				id: "select-all",
 				label: "Select All",
 				shortcut: "select-all",
+			},
+			{
+				type: "item",
+				id: "clear-selection",
+				label: "Deselect All",
+				shortcut: "clear-selection",
 			},
 		],
 	},

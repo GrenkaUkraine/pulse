@@ -1,4 +1,4 @@
-use super::pin_groups::edit_group_pin;
+use super::{GraphConnection, NodeInstance, pin_groups::edit_group_pin};
 use crate::ipc_value::{IpcValue, IpcVariable};
 use pulse_core::{
     graph::Graph,
@@ -9,6 +9,7 @@ use pulse_core::{
 };
 use pulse_nodes::catalog;
 use serde::Deserialize;
+use std::collections::HashSet;
 use uuid::Uuid;
 
 #[derive(Deserialize)]
@@ -86,6 +87,10 @@ pub(crate) enum GraphAction {
         type_id: String,
         position: NodePosition,
         connection: Option<NewNodeConnection>,
+    },
+    PasteElements {
+        nodes: Vec<NodeInstance<IpcValue>>,
+        edges: Vec<GraphConnection>,
     },
     MoveNodes {
         nodes: Vec<NodeMove>,
@@ -219,6 +224,27 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
             graph.add_node(node).map_err(|error| error.to_string())?;
             if let Some(connection) = connection {
                 connect_new_node(graph, new_node_id, &connection)?;
+            }
+        }
+        GraphAction::PasteElements { nodes, edges } => {
+            let board = graph
+                .project()
+                .board()
+                .ok_or_else(|| "Project board is unavailable".to_owned())?;
+            let node_ids: HashSet<_> = nodes.iter().map(|node| node.id).collect();
+            if edges
+                .iter()
+                .any(|edge| !node_ids.contains(&edge.source) || !node_ids.contains(&edge.target))
+            {
+                return Err("Pasted connections must connect pasted nodes".to_owned());
+            }
+            for instance in nodes {
+                graph
+                    .add_node(instance.into_node(board)?)
+                    .map_err(|error| error.to_string())?;
+            }
+            for edge in edges {
+                edge.add_to(graph)?;
             }
         }
         GraphAction::MoveNodes { nodes } => {

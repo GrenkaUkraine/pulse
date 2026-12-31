@@ -40,6 +40,11 @@ export const defaultShortcuts: Record<ShortcutId, ShortcutDefinition> = {
 	cut: { title: "Cut", bindings: [{ code: "KeyX", primary: true }] },
 	copy: { title: "Copy", bindings: [{ code: "KeyC", primary: true }] },
 	paste: { title: "Paste", bindings: [{ code: "KeyV", primary: true }] },
+	duplicate: {
+		title: "Duplicate",
+		bindings: [{ code: "KeyD", primary: true }],
+	},
+	"clear-selection": { title: "Deselect All", bindings: [{ code: "Escape" }] },
 	delete: {
 		title: "Delete",
 		bindings: [{ code: "Delete" }, { code: "Backspace" }],

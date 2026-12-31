@@ -12,6 +12,8 @@ export type ShortcutId =
 	| "cut"
 	| "copy"
 	| "paste"
+	| "duplicate"
+	| "clear-selection"
 	| "delete"
 	| "select-all"
 	| "full-screen";

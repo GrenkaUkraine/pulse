@@ -19,10 +19,14 @@ export function useApplicationShortcuts() {
 						"input, textarea, select, [contenteditable]:not([contenteditable='false'])",
 					),
 				);
+			const dialog =
+				event.target instanceof Element &&
+				event.target.closest('[role="dialog"]');
 			const bindings = useShortcutStore.getState().bindings;
 			for (const id of Object.keys(defaultShortcuts) as ShortcutId[]) {
 				if (!hasApplicationCommand(id)) continue;
-				if (editing && !defaultShortcuts[id].allowInInput) continue;
+				if ((editing || dialog) && !defaultShortcuts[id].allowInInput) continue;
+				if (id === "copy" && window.getSelection()?.toString()) continue;
 				if (!bindings[id].some((binding) => matchesShortcut(event, binding)))
 					continue;
 				if (event.repeat) {

@@ -1,4 +1,5 @@
 use pulse_core::{
+    board::BoardDefinition,
     connection::Connection,
     graph::Graph,
     node::{Node, NodePosition},
@@ -33,6 +34,48 @@ pub(crate) struct GraphConnection {
     pub(crate) target_handle: String,
 }
 
+impl<V: Into<Value>> NodeInstance<V> {
+    pub(crate) fn into_node(self, board: &BoardDefinition) -> Result<Node, String> {
+        self.position
+            .validate()
+            .map_err(|error| error.to_string())?;
+        let definition = pulse_nodes::catalog::find(&self.type_id)
+            .ok_or_else(|| format!("Unknown node type: {}", self.type_id))?;
+        if definition
+            .requirements
+            .as_ref()
+            .is_some_and(|requirements| !requirements.matches(board))
+        {
+            return Err(format!(
+                "Node {} is not available for this board",
+                self.type_id
+            ));
+        }
+        let mut node = definition
+            .instantiate_groups(
+                self.position,
+                if self.pin_groups.is_empty() {
+                    definition.initial_groups()
+                } else {
+                    self.pin_groups
+                },
+            )
+            .map_err(|error| error.to_string())?
+            .with_id(self.id);
+        if let Some(variable_id) = self.variable_id {
+            node = node.with_variable(variable_id);
+        }
+        node.set_label(self.label)
+            .map_err(|error| error.to_string())?;
+        node.set_enabled(self.enabled);
+        for (id, value) in self.values {
+            node.set_value(&id, value.into())
+                .map_err(|error| error.to_string())?;
+        }
+        Ok(node)
+    }
+}
+
 impl<V: From<Value>> NodeInstance<V> {
     pub(crate) fn from_graph(graph: &Graph) -> Vec<Self> {
         let mut nodes: Vec<_> = graph.nodes().map(Self::from).collect();
@@ -61,6 +104,19 @@ impl<V: From<Value>> From<&Node> for NodeInstance<V> {
 }
 
 impl GraphConnection {
+    pub(crate) fn add_to(&self, graph: &mut Graph) -> Result<(), String> {
+        graph
+            .connect_with_id(
+                self.id,
+                self.source,
+                &self.source_handle,
+                self.target,
+                &self.target_handle,
+            )
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
     pub(crate) fn from_graph(graph: &Graph) -> Vec<Self> {
         graph.connections().map(Self::from).collect()
     }

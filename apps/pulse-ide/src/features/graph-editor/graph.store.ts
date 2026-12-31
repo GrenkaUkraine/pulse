@@ -1,7 +1,7 @@
 import { applyEdgeChanges, applyNodeChanges } from "@xyflow/react";
 import { create } from "zustand";
 import { useCatalogStore } from "../node-catalog/catalog.store";
-import type { GraphSnapshot } from "./graph.api";
+import type { GraphFragment, GraphSnapshot } from "./graph.api";
 import { createProjectActions } from "./state/project";
 import {
 	createGraphRequests,
@@ -18,6 +18,20 @@ export function waitForGraphActions(): Promise<void> {
 }
 export function flushGraphChanges(): Promise<boolean> {
 	return flushChanges(useGraphStore, session);
+}
+
+export function readGraphFragment(
+	graphId: string,
+	nodeIds: ReadonlySet<string>,
+): GraphFragment | undefined {
+	const snapshot = session.latestSnapshot;
+	if (snapshot?.id !== graphId) return;
+	return {
+		nodes: snapshot.nodes.filter((node) => nodeIds.has(node.id)),
+		edges: snapshot.edges.filter(
+			(edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target),
+		),
+	};
 }
 
 export const useGraphStore = create<GraphState>((set, get) => {

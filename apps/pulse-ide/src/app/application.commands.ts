@@ -3,6 +3,12 @@ import {
 	useGraphStore,
 	waitForGraphActions,
 } from "../features/graph-editor/graph.store";
+import {
+	copyGraphSelection,
+	duplicateGraphSelection,
+	pasteGraphSelection,
+	setGraphSelection,
+} from "../features/graph-editor/graph-clipboard";
 import { useOutputStore } from "../features/output/output.store";
 import {
 	closeApplication,
@@ -52,6 +58,14 @@ const commands: Partial<Record<ApplicationCommandId, () => unknown>> = {
 	"save-all": saveCurrentProject,
 	undo: () => changeHistory("undo"),
 	redo: () => changeHistory("redo"),
+	cut: () => copyGraphSelection(true),
+	copy: () => {
+		if (!window.getSelection()?.toString()) return copyGraphSelection();
+	},
+	paste: pasteGraphSelection,
+	duplicate: duplicateGraphSelection,
+	"select-all": () => setGraphSelection(true),
+	"clear-selection": () => setGraphSelection(false),
 	delete: () => {
 		const state = useGraphStore.getState();
 		const nodeIds = state.nodes

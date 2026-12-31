@@ -29,7 +29,10 @@ export interface GraphSnapshot {
 	diagnostics: GraphDiagnostic[];
 }
 
+export type GraphFragment = Pick<GraphSnapshot, "nodes" | "edges">;
+
 export type GraphAction =
+	| ({ type: "pasteElements" } & GraphFragment)
 	| { type: "addGroupPin"; nodeId: string; groupId: string }
 	| { type: "removeGroupPin"; nodeId: string; groupId: string; portId: string }
 	| { type: "createVariable"; variable: VariableDefinition }
