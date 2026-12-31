@@ -1,12 +1,15 @@
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
+import { subscribeChannel } from "../../shared/lib/subscribe-channel";
 import type { LineEnding, SerialMonitorSnapshot } from "./serial-monitor.types";
 
-export function getSerialMonitorState(
+export function watchSerialMonitor(
 	onUpdate: (snapshot: SerialMonitorSnapshot) => void,
-): Promise<SerialMonitorSnapshot> {
-	const onUpdateChannel = new Channel<SerialMonitorSnapshot>();
-	onUpdateChannel.onmessage = onUpdate;
-	return invoke("get_serial_monitor_state", { onUpdate: onUpdateChannel });
+) {
+	return subscribeChannel<SerialMonitorSnapshot, SerialMonitorSnapshot>(
+		(channel) => invoke("get_serial_monitor_state", { onUpdate: channel }),
+		(channelId) => invoke("unwatch_serial_monitor", { channelId }),
+		onUpdate,
+	);
 }
 
 export function startSerialMonitor(

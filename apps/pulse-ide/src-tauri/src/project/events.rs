@@ -36,6 +36,22 @@ pub(crate) fn watch_project_events(
 }
 
 #[tauri::command]
+pub(crate) fn unwatch_project_events(app: AppHandle, channel_id: u32) -> Result<(), String> {
+    let state = app.state::<ProjectEvents>();
+    let mut subscription = state
+        .0
+        .lock()
+        .map_err(|_| "Project events are unavailable".to_owned())?;
+    if subscription
+        .as_ref()
+        .is_some_and(|channel| channel.id() == channel_id)
+    {
+        subscription.take();
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub(crate) fn close_main_window(app: AppHandle) -> Result<(), String> {
     if ["new-project", "project-preparation"]
         .iter()

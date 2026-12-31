@@ -1,6 +1,7 @@
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { documentDir, join } from "@tauri-apps/api/path";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { subscribeChannel } from "../../shared/lib/subscribe-channel";
 import type { GraphSnapshot } from "../graph-editor/graph.api";
 
 export function saveProject(
@@ -38,12 +39,12 @@ export function closeMainWindow(): Promise<void> {
 
 export type ProjectEvent = "opened" | "closeRequested";
 
-export function watchProjectEvents(
-	onEvent: (event: ProjectEvent) => void,
-): Promise<void> {
-	const events = new Channel<ProjectEvent>();
-	events.onmessage = onEvent;
-	return invoke("watch_project_events", { onEvent: events });
+export function watchProjectEvents(onEvent: (event: ProjectEvent) => void) {
+	return subscribeChannel<ProjectEvent, void>(
+		(channel) => invoke("watch_project_events", { onEvent: channel }),
+		(channelId) => invoke("unwatch_project_events", { channelId }),
+		onEvent,
+	);
 }
 
 export function selectProjectFile(

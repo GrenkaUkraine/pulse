@@ -21,6 +21,11 @@ pub(crate) fn get_serial_monitor_state(
 }
 
 #[tauri::command]
+pub(crate) fn unwatch_serial_monitor(app: AppHandle, channel_id: u32) -> Result<(), String> {
+    app.state::<SerialMonitorState>().unsubscribe(channel_id)
+}
+
+#[tauri::command]
 pub(crate) async fn start_serial_monitor(
     app: AppHandle,
     graph_id: Uuid,

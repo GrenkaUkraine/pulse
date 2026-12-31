@@ -5,9 +5,11 @@ import { watchProjectEvents } from "./project.api";
 
 export function useProjectEvents() {
 	useEffect(() => {
-		void watchProjectEvents((event) => {
+		const subscription = watchProjectEvents((event) => {
 			if (event === "opened") void useGraphStore.getState().loadGraph(true);
 			if (event === "closeRequested") void closeApplication();
-		}).catch(console.error);
+		});
+		void subscription.ready.catch(console.error);
+		return subscription.dispose;
 	}, []);
 }

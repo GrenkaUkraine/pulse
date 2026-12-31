@@ -1,21 +1,24 @@
 import { useEffect } from "react";
 import { useDeviceStore } from "../devices/device.store";
 import { useGraphStore } from "../graph-editor/graph.store";
-import { getSerialMonitorState } from "./serial-monitor.api";
+import { watchSerialMonitor } from "./serial-monitor.api";
 import { useSerialMonitorStore } from "./serial-monitor.store";
 
 export function useSerialMonitorEvents() {
 	useEffect(() => {
 		let disposed = false;
-		void getSerialMonitorState((snapshot) => {
+		const subscription = watchSerialMonitor((snapshot) => {
 			useSerialMonitorStore.getState().accept(snapshot);
-		})
+		});
+		void subscription.ready
 			.then((snapshot) => {
-				if (!disposed) useSerialMonitorStore.getState().accept(snapshot);
+				if (!disposed && snapshot)
+					useSerialMonitorStore.getState().accept(snapshot);
 			})
 			.catch(console.error);
 		return () => {
 			disposed = true;
+			subscription.dispose();
 		};
 	}, []);
 

@@ -63,6 +63,20 @@ impl SerialMonitorState {
         self.snapshot()
     }
 
+    pub fn unsubscribe(&self, channel_id: u32) -> Result<(), String> {
+        let mut updates = self
+            .updates
+            .lock()
+            .map_err(|_| "Serial monitor updates are unavailable".to_owned())?;
+        if updates
+            .as_ref()
+            .is_some_and(|channel| channel.id() == channel_id)
+        {
+            updates.take();
+        }
+        Ok(())
+    }
+
     pub fn snapshot(&self) -> Result<MonitorSnapshot, String> {
         self.monitor
             .lock()
