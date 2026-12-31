@@ -1,11 +1,19 @@
 import type { ShortcutBinding } from "./shortcut.types";
 
+function matchesKey(event: KeyboardEvent, code: string): boolean {
+	if (event.code === code) return true;
+	if (event.code && event.code !== "Unidentified") return false;
+	if (/^Key[A-Z]$/.test(code)) return event.key.toUpperCase() === code.slice(3);
+	if (/^Digit[0-9]$/.test(code)) return event.key === code.slice(5);
+	return event.key === code;
+}
+
 export function matchesShortcut(
 	event: KeyboardEvent,
 	binding: ShortcutBinding,
 ): boolean {
 	return (
-		event.code === binding.code &&
+		matchesKey(event, binding.code) &&
 		(event.ctrlKey || event.metaKey) === Boolean(binding.primary) &&
 		event.shiftKey === Boolean(binding.shift) &&
 		event.altKey === Boolean(binding.alt) &&

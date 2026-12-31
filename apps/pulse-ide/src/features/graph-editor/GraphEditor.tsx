@@ -10,7 +10,7 @@ import {
 	ViewportPortal,
 	type XYPosition,
 } from "@xyflow/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "../../shared/lib/cn";
 import PanelContainer from "../../shared/ui/PanelContainer";
 import { getConnectionLimits } from "./connection-preview";
@@ -32,6 +32,7 @@ const defaultEdgeOptions = { type: "pulse" };
 export default function GraphEditor() {
 	const [miniMapOpen, setMiniMapOpen] = useState(true);
 	const [creation, setCreation] = useState<NodeCreationRequest | null>(null);
+	const graphSurface = useRef<HTMLDivElement>(null);
 	const { screenToFlowPosition } = useReactFlow();
 	const { cutting, handlers } = useWireCutting();
 	const graphId = useGraphStore((state) => state.graphId);
@@ -121,7 +122,30 @@ export default function GraphEditor() {
 		>
 			<div
 				{...handlers}
-				className={cutting ? "h-full pulse-wire-cutting" : "h-full"}
+				ref={graphSurface}
+				tabIndex={-1}
+				onPointerDownCapture={(event) => {
+					handlers.onPointerDownCapture(event);
+					if (
+						!event.defaultPrevented &&
+						event.button === 0 &&
+						event.target instanceof Element &&
+						event.target.closest(
+							".react-flow__pane, .react-flow__node, .react-flow__edge",
+						) &&
+						!event.target.closest(
+							"input, textarea, select, button, [contenteditable]",
+						)
+					) {
+						graphSurface.current?.focus({ preventScroll: true });
+						window.getSelection()?.removeAllRanges();
+					}
+				}}
+				className={
+					cutting
+						? "h-full outline-none pulse-wire-cutting"
+						: "h-full outline-none"
+				}
 			>
 				<ReactFlow
 					key={graphId}
