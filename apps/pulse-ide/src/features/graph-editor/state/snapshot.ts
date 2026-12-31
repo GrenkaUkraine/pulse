@@ -19,6 +19,16 @@ export function snapshotState(
 	);
 	const existingNodes = new Map(previous.nodes.map((node) => [node.id, node]));
 	const existingEdges = new Map(previous.edges.map((edge) => [edge.id, edge]));
+	const pinOptions = snapshot.project.pins
+		.filter((pin) => pin.mode !== "unused")
+		.map((pin) => ({
+			value: pin.id,
+			mode: pin.mode,
+			capabilities: pin.capabilities,
+			label: [pin.label, pin.name, pinModeLabels[pin.mode]]
+				.filter(Boolean)
+				.join(" · "),
+		}));
 	const nodes: PulseNodeType[] = snapshot.nodes.map((instance) => {
 		const definition = definitions.find((item) => item.id === instance.typeId);
 		if (!definition) throw new Error(`Unknown node type: ${instance.typeId}`);
@@ -47,16 +57,7 @@ export function snapshotState(
 				kind: definition.kind,
 				pins: resolveNodePins(definition, instance.pinGroups),
 				pinGroups: definition.pinGroups,
-				pinOptions: snapshot.project.pins
-					.filter((pin) => pin.mode !== "unused")
-					.map((pin) => ({
-						value: pin.id,
-						mode: pin.mode,
-						capabilities: pin.capabilities,
-						label: [pin.label, pin.name, pinModeLabels[pin.mode]]
-							.filter(Boolean)
-							.join(" · "),
-					})),
+				pinOptions,
 				values: instance.values,
 			},
 		};
