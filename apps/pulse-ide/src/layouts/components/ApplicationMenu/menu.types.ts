@@ -11,6 +11,8 @@ export type MenuEntry =
 			shortcut?: ShortcutId;
 			icon?: typeof FolderOpenIcon;
 			disabled?: boolean;
+			title?: string;
+			action?: () => unknown;
 	  }
 	| {
 			type: "submenu";

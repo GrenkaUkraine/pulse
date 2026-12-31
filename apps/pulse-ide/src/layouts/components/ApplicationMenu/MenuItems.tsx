@@ -17,7 +17,7 @@ interface MenuItemsProps {
 	items: MenuEntry[];
 	container: HTMLElement | null;
 	onClose: (restoreFocus?: boolean) => void;
-	onSelect: (id: string) => void;
+	onSelect: (id: string, action?: () => unknown) => void;
 }
 
 export default function MenuItems({
@@ -41,7 +41,7 @@ export default function MenuItems({
 				<Menubar.Sub key={item.id}>
 					<Menubar.SubTrigger className={menuItemClassName}>
 						<span className={menuIconClassName} />
-						<span className="flex-1">{item.label}</span>
+						<span className="min-w-0 flex-1 truncate">{item.label}</span>
 						<ChevronRightIcon aria-hidden="true" className="size-3.5" />
 					</Menubar.SubTrigger>
 					<Menubar.Portal container={container}>
@@ -76,15 +76,16 @@ export default function MenuItems({
 				key={item.id}
 				className={menuItemClassName}
 				disabled={item.disabled}
+				title={item.title}
 				onSelect={(event) => {
 					event.preventDefault();
-					onSelect(item.id);
+					onSelect(item.id, item.action);
 				}}
 			>
 				<span className={menuIconClassName}>
 					{Icon && <Icon aria-hidden="true" className="size-4" />}
 				</span>
-				<span className="flex-1">{item.label}</span>
+				<span className="min-w-0 flex-1 truncate">{item.label}</span>
 				{shortcut && (
 					<span className="ml-ui-5 whitespace-nowrap text-[11px] text-ui-gray-10">
 						{shortcut}

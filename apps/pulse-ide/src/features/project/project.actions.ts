@@ -20,15 +20,24 @@ export async function openProjectFromFile(): Promise<boolean> {
 			useGraphStore.getState().projectPath ?? undefined,
 		);
 		if (path === null) return false;
-		return await withProjectGuard(() =>
-			useGraphStore.getState().openProject(path),
-		);
+		return await openProjectAtPath(path);
 	} catch (reason) {
 		console.error("Failed to open project:", reason);
 		return false;
 	} finally {
 		selectingProject = false;
 	}
+}
+
+function openProjectAtPath(path: string): Promise<boolean> {
+	return withProjectGuard(() => useGraphStore.getState().openProject(path));
+}
+
+export function openRecentProject(path: string): Promise<boolean> {
+	if (selectingProject) return Promise.resolve(false);
+	if (useGraphStore.getState().projectPath === path)
+		return Promise.resolve(true);
+	return openProjectAtPath(path);
 }
 
 export function createNewProject(): Promise<boolean> {

@@ -1,7 +1,12 @@
 import { Cog6ToothIcon, FolderOpenIcon } from "@heroicons/react/24/outline";
-import type { MenuDefinition } from "./menu.types";
+import { openRecentProject } from "../../../features/project/project.actions";
+import {
+	type RecentProject,
+	useRecentProjectsStore,
+} from "../../../features/project/recent-projects.store";
+import type { MenuDefinition, MenuEntry } from "./menu.types";
 
-export const applicationMenus: MenuDefinition[] = [
+const applicationMenus: MenuDefinition[] = [
 	{
 		id: "file",
 		label: "File",
@@ -189,3 +194,37 @@ export const applicationMenus: MenuDefinition[] = [
 		],
 	},
 ];
+
+export function getApplicationMenus(
+	recentProjects: RecentProject[],
+): MenuDefinition[] {
+	if (!recentProjects.length) return applicationMenus;
+	const recentItems: MenuEntry[] = recentProjects.map(({ path, name }) => ({
+		type: "item",
+		id: `recent:${path}`,
+		label: name,
+		title: path,
+		action: () => openRecentProject(path),
+	}));
+	recentItems.push(
+		{ type: "separator", id: "recent-separator" },
+		{
+			type: "item",
+			id: "clear-recent-projects",
+			label: "Clear Recent",
+			action: () => useRecentProjectsStore.getState().clearProjects(),
+		},
+	);
+	return applicationMenus.map((menu) =>
+		menu.id === "file"
+			? {
+					...menu,
+					items: menu.items.map((item) =>
+						item.type === "submenu" && item.id === "recent-projects"
+							? { ...item, items: recentItems }
+							: item,
+					),
+				}
+			: menu,
+	);
+}

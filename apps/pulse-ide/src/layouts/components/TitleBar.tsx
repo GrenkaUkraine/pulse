@@ -34,9 +34,14 @@ export default function TitleBar() {
 				menuButton.current?.focus({ preventScroll: true }),
 			);
 	}
-	function selectMenuItem(id: string) {
-		closeMenu(id !== "new-project" && id !== "open-project");
-		runApplicationCommand(id);
+	function selectMenuItem(id: string, action?: () => unknown) {
+		closeMenu(
+			id !== "new-project" &&
+				id !== "open-project" &&
+				!id.startsWith("recent:"),
+		);
+		if (action) void Promise.resolve().then(action).catch(console.error);
+		else runApplicationCommand(id);
 	}
 	const bindings = useShortcutStore((state) => state.bindings);
 	const undoShortcut = getShortcutLabel(bindings.undo);

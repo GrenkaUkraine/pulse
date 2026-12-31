@@ -1,3 +1,4 @@
+import { message } from "@tauri-apps/plugin-dialog";
 import { useCatalogStore } from "../../node-catalog/catalog.store";
 import {
 	closeProject,
@@ -5,7 +6,8 @@ import {
 	saveProject,
 	selectSaveProjectFile,
 } from "../../project/project.api";
-import { getGraph } from "../graph.api";
+import { useRecentProjectsStore } from "../../project/recent-projects.store";
+import { type GraphSnapshot, getGraph } from "../graph.api";
 import type {
 	ApplySnapshot,
 	GraphAccess,
@@ -23,6 +25,18 @@ export function createProjectActions(
 	"loadGraph" | "openProject" | "closeProject" | "saveProject"
 > {
 	const { setState: set, getState: get } = access;
+	function applyProjectSnapshot(snapshot: GraphSnapshot) {
+		applySnapshot(snapshot);
+		if (!snapshot.projectPath) return;
+		try {
+			useRecentProjectsStore.getState().rememberProject({
+				path: snapshot.projectPath,
+				name: snapshot.project.name,
+			});
+		} catch (reason) {
+			console.error("Failed to record recent project:", reason);
+		}
+	}
 	return {
 		async loadGraph(reload = false) {
 			if (!reload && (get().status === "loading" || get().status === "ready"))
@@ -42,7 +56,7 @@ export function createProjectActions(
 						session.pendingPositions.clear();
 						session.confirmedIds.clear();
 					}
-					applySnapshot(snapshot);
+					applyProjectSnapshot(snapshot);
 				} catch (reason) {
 					console.error("Failed to load graph:", reason);
 					set({ status: "error" });
@@ -70,13 +84,17 @@ export function createProjectActions(
 					session.pendingPositions.clear();
 					session.confirmedIds.clear();
 					set({ nodes: [], edges: [] });
-					applySnapshot(snapshot);
+					applyProjectSnapshot(snapshot);
 					return true;
 				} catch (reason) {
 					console.error("Failed to open project:", reason);
 					set({
 						status: opened || !session.latestSnapshot ? "error" : "ready",
 					});
+					await message(`${path}\n\n${String(reason)}`, {
+						title: "Unable to open project",
+						kind: "error",
+					}).catch(console.error);
 					return false;
 				} finally {
 					set({ openingProject: false });
@@ -118,7 +136,7 @@ export function createProjectActions(
 				if (path === null) return false;
 				const job = session.queue.then(async () => {
 					const snapshot = await saveProject(graphId, path);
-					applySnapshot(snapshot);
+					applyProjectSnapshot(snapshot);
 					return true;
 				});
 				session.queue = job.catch(() => undefined);

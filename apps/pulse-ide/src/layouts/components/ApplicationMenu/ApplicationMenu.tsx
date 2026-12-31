@@ -1,18 +1,20 @@
 import { Menubar } from "radix-ui";
 import { useRef, useState } from "react";
 import LogoPulse from "../../../assets/LogoPulse.svg?react";
+import { useRecentProjectsStore } from "../../../features/project/recent-projects.store";
 import MenuItems, { menuContentClassName } from "./MenuItems";
-import { applicationMenus } from "./menu.data";
+import { getApplicationMenus } from "./menu.data";
 
 interface ApplicationMenuProps {
 	onClose: (restoreFocus?: boolean) => void;
-	onSelect: (id: string) => void;
+	onSelect: (id: string, action?: () => unknown) => void;
 }
 
 export default function ApplicationMenu({
 	onClose,
 	onSelect,
 }: ApplicationMenuProps) {
+	const recentProjects = useRecentProjectsStore((state) => state.projects);
 	const [activeMenu, setActiveMenu] = useState("file");
 	const root = useRef<HTMLDivElement>(null);
 	const container = document.querySelector<HTMLElement>(".radix-themes");
@@ -34,7 +36,7 @@ export default function ApplicationMenu({
 					else onClose(true);
 				}}
 			>
-				{applicationMenus.map((menu) => (
+				{getApplicationMenus(recentProjects).map((menu) => (
 					<Menubar.Menu key={menu.id} value={menu.id}>
 						<Menubar.Trigger className="h-7 shrink-0 whitespace-nowrap rounded-ui-2 px-ui-2 text-xs text-ui-muted outline-none hover:bg-ui-gray-4 hover:text-ui-foreground focus-visible:bg-ui-gray-4 focus-visible:text-ui-foreground data-[state=open]:bg-ui-gray-4 data-[state=open]:text-ui-foreground">
 							{menu.label}
