@@ -81,6 +81,11 @@
 	--color-node-logic-to: var(--violet-a1);
 }
 
+.pulse-workbench
+	:is(input, textarea, [contenteditable]:not([contenteditable="false"])) {
+	user-select: text;
+}
+
 .react-flow.pulse-graph {
 	--xy-background-color: transparent;
 }

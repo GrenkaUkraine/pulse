@@ -26,7 +26,7 @@ export default function BuildOutput({ runId, logs, error }: BuildOutputProps) {
 				follow.current =
 					element.scrollHeight - element.clientHeight - element.scrollTop < 24;
 			}}
-			className="min-h-0 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all p-ui-3 font-output text-xs text-ui-muted"
+			className="min-h-0 min-w-0 flex-1 overflow-auto select-text whitespace-pre-wrap break-all p-ui-3 font-output text-xs text-ui-muted"
 		>
 			{[logs.length ? logs.join("\n") : "Output will appear here.", error]
 				.filter(Boolean)

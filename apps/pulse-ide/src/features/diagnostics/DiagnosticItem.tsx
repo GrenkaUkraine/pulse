@@ -26,7 +26,7 @@ export default function DiagnosticItem({
 				className="mt-0.5 size-4 shrink-0 text-ui-error-foreground"
 			/>
 			<span className="flex min-w-0 flex-col gap-ui-1">
-				<span className="break-words text-xs text-ui-foreground">
+				<span className="select-text break-words text-xs text-ui-foreground">
 					{diagnostic.message}
 				</span>
 				<span className="break-words text-xs text-ui-muted">

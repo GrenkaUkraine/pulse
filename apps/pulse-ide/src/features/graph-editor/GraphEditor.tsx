@@ -117,7 +117,7 @@ export default function GraphEditor() {
 		<PanelContainer
 			hasPadding={false}
 			hasGap={false}
-			className="overflow-hidden"
+			className="select-none overflow-hidden"
 		>
 			<div
 				{...handlers}
@@ -146,6 +146,7 @@ export default function GraphEditor() {
 					onNodesChange={onNodesChange}
 					onEdgesChange={onEdgesChange}
 					onPaneClick={() => useGraphStore.getState().selectVariable(null)}
+					onSelectionStart={() => window.getSelection()?.removeAllRanges()}
 					deleteKeyCode={null}
 					onEdgeDoubleClick={(event, edge) => {
 						event.preventDefault();

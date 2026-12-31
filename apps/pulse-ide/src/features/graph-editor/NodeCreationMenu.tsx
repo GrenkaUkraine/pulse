@@ -4,7 +4,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { Popover, ScrollArea, TextField } from "@radix-ui/themes";
 import { type HandleType, useStoreApi, type XYPosition } from "@xyflow/react";
-import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { getNodeIcon, nodeIconColors } from "../../shared/icons/node-icons";
 import { cn } from "../../shared/lib/cn";
 import {
@@ -67,8 +67,17 @@ export default function NodeCreationMenu({
 	const [expandedCategories, setExpandedCategories] = useState<string[]>([]);
 	const submitting = useRef(false);
 	const input = useRef<HTMLInputElement>(null);
+	const content = useRef<HTMLDivElement>(null);
 	const list = useRef<HTMLDivElement>(null);
 	const listId = useId();
+	useEffect(() => {
+		function dismiss(event: PointerEvent) {
+			if (content.current && !event.composedPath().includes(content.current))
+				onClose();
+		}
+		window.addEventListener("pointerdown", dismiss, true);
+		return () => window.removeEventListener("pointerdown", dismiss, true);
+	}, [onClose]);
 	const search = query.toLowerCase().trim();
 	const words = search.split(/\s+/);
 	const matches: Choice[] = definitions.flatMap((node) => {
@@ -211,6 +220,7 @@ export default function NodeCreationMenu({
 				style={{ left: request.client.x, top: request.client.y }}
 			/>
 			<Popover.Content
+				ref={content}
 				aria-label="Add node"
 				side="bottom"
 				align="start"

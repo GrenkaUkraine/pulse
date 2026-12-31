@@ -39,7 +39,7 @@ export default function App() {
 	return (
 		<main
 			inert={transitioning}
-			className="flex h-screen flex-col overflow-hidden bg-linear-to-br from-ui-accent-10/15 bg-ui-background"
+			className="pulse-workbench select-none flex h-screen flex-col overflow-hidden bg-linear-to-br from-ui-accent-10/15 bg-ui-background"
 		>
 			<TitleBar />
 			<div className="flex min-h-0 flex-1 items-stretch">
