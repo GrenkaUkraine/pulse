@@ -1,14 +1,25 @@
 import { ReactFlowProvider } from "@xyflow/react";
+import { useEffect, useState } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import GraphEditor from "../features/graph-editor/GraphEditor";
+import { useGraphStore } from "../features/graph-editor/graph.store";
 import Inspector from "../features/graph-editor/Inspector/Inspector";
 import NodePalette from "../features/node-catalog/NodePalette";
 import OutputPanel from "../features/output/OutputPanel";
+import GeneratedFileViewer from "../features/project-explorer/GeneratedFileViewer";
+import { useGeneratedFiles } from "../features/project-explorer/generated-files";
+import ProjectExplorer from "../features/project-explorer/ProjectExplorer";
 import VariablesPanel from "../features/variables/VariablesPanel";
 import type { VariableDefinition } from "../features/variables/variable.types";
 import { cn } from "../shared/lib/cn";
 
-export type LeftPanel = "nodes" | "variables";
+export type LeftPanel = "nodes" | "variables" | "project";
+
+const panelResizeLabel: Record<LeftPanel, string> = {
+	nodes: "Resize node palette",
+	variables: "Resize variables panel",
+	project: "Resize project panel",
+};
 
 interface WorkbenchLayoutProps {
 	leftPanel: LeftPanel | null;
@@ -25,6 +36,23 @@ export default function WorkbenchLayout({
 	inspectorOpen,
 	outputOpen,
 }: WorkbenchLayoutProps) {
+	const graphId = useGraphStore((state) => state.graphId);
+	const [showGenerated, setShowGenerated] = useState(false);
+	const [selectedFile, setSelectedFile] = useState<{
+		graphId: string;
+		path: string;
+	} | null>(null);
+	const activePath =
+		showGenerated && selectedFile?.graphId === graphId
+			? selectedFile.path
+			: null;
+	const preview = useGeneratedFiles(
+		showGenerated && (leftPanel === "project" || activePath !== null),
+	);
+	useEffect(() => {
+		setSelectedFile((file) => (file?.graphId === graphId ? file : null));
+	}, [graphId]);
+
 	return (
 		<ReactFlowProvider>
 			<Group orientation="vertical" className="h-full min-h-0">
@@ -40,6 +68,20 @@ export default function WorkbenchLayout({
 								>
 									{leftPanel === "nodes" ? (
 										<NodePalette />
+									) : leftPanel === "project" ? (
+										<ProjectExplorer
+											showGenerated={showGenerated}
+											onShowGenerated={(show) => {
+												setShowGenerated(show);
+												if (!show) setSelectedFile(null);
+											}}
+											preview={preview}
+											activePath={activePath}
+											onOpenGraph={() => setSelectedFile(null)}
+											onOpenFile={(path) => {
+												if (graphId) setSelectedFile({ graphId, path });
+											}}
+										/>
 									) : (
 										<VariablesPanel
 											variables={variables}
@@ -47,17 +89,28 @@ export default function WorkbenchLayout({
 										/>
 									)}
 								</Panel>
-								<PanelSeparator
-									label={
-										leftPanel === "nodes"
-											? "Resize node palette"
-											: "Resize variables panel"
-									}
-								/>
+								<PanelSeparator label={panelResizeLabel[leftPanel]} />
 							</>
 						)}
 						<Panel id="workspace" minSize="240px">
-							<GraphEditor />
+							<div className="relative h-full">
+								<div
+									inert={activePath !== null}
+									className={cn("h-full", activePath !== null && "invisible")}
+								>
+									<GraphEditor />
+								</div>
+								{activePath !== null && (
+									<div className="absolute inset-0">
+										<GeneratedFileViewer
+											key={activePath}
+											path={activePath}
+											preview={preview}
+											onClose={() => setSelectedFile(null)}
+										/>
+									</div>
+								)}
+							</div>
 						</Panel>
 						{inspectorOpen && (
 							<>

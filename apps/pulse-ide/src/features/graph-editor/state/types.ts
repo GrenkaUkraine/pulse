@@ -19,6 +19,7 @@ export interface GraphState {
 	selectedVariableId: string | null;
 	selectVariable: (id: string | null) => void;
 	graphId: string | null;
+	snapshotRevision: number;
 	projectPath: string | null;
 	project: ProjectSettings | null;
 	nodes: PulseNodeType[];

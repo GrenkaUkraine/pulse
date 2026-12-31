@@ -93,6 +93,7 @@ export function snapshotState(
 				? previous.selectedVariableId
 				: null,
 		graphId: snapshot.id,
+		snapshotRevision: previous.snapshotRevision + 1,
 		projectPath: snapshot.projectPath,
 		project: snapshot.project,
 		nodes,

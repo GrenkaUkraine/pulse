@@ -73,6 +73,7 @@ pub fn run() {
             project::create_project,
             project::save_project,
             project::open_project,
+            project::preview_project_files,
             catalog::get_node_catalog,
             graph::get_graph,
             graph::apply_graph_action

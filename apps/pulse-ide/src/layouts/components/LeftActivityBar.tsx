@@ -1,6 +1,7 @@
 import {
 	CommandLineIcon,
 	ExclamationCircleIcon,
+	FolderIcon,
 	PlayIcon,
 	VariableIcon,
 	WalletIcon,
@@ -8,6 +9,7 @@ import {
 import {
 	CommandLineIcon as CommandLineIconFilled,
 	ExclamationCircleIcon as ExclamationCircleIconFilled,
+	FolderIcon as FolderIconFilled,
 	PlayIcon as PlayIconFilled,
 	VariableIcon as VariableIconFilled,
 	WalletIcon as WalletIconFilled,
@@ -18,6 +20,7 @@ import { ToolbarGroup } from "../../shared/ui/ToolbarGroup.tsx";
 interface LeftActivityBarProps {
 	nodesOpen: boolean;
 	variablesOpen: boolean;
+	projectOpen: boolean;
 	runOpen: boolean;
 	serialMonitorOpen: boolean;
 	errorsOpen: boolean;
@@ -25,12 +28,14 @@ interface LeftActivityBarProps {
 	onToggleSerialMonitor: () => void;
 	onToggleNodes: () => void;
 	onToggleVariables: () => void;
+	onToggleProject: () => void;
 	onToggleRun: () => void;
 }
 
 export default function LeftActivityBar({
 	nodesOpen,
 	variablesOpen,
+	projectOpen,
 	runOpen,
 	serialMonitorOpen,
 	errorsOpen,
@@ -38,6 +43,7 @@ export default function LeftActivityBar({
 	onToggleSerialMonitor,
 	onToggleNodes,
 	onToggleVariables,
+	onToggleProject,
 	onToggleRun,
 }: LeftActivityBarProps) {
 	return (
@@ -58,6 +64,14 @@ export default function LeftActivityBar({
 					title="Variables"
 					active={variablesOpen}
 					onClick={onToggleVariables}
+				/>
+				<ToolbarButton
+					icon={FolderIcon}
+					activeIcon={FolderIconFilled}
+					aria-label="Project"
+					title="Project"
+					active={projectOpen}
+					onClick={onToggleProject}
 				/>
 			</ToolbarGroup>
 			<ToolbarGroup direction="vertical" className="py-0">

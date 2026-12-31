@@ -61,6 +61,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
 					: {}),
 			})),
 		graphId: null,
+		snapshotRevision: 0,
 		projectPath: null,
 		openingProject: false,
 		transitioning: false,

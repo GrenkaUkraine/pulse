@@ -5,6 +5,7 @@ pub(crate) mod recovery;
 use crate::graph::{GraphSnapshot, GraphState};
 use pulse_core::graph::Graph;
 use std::{
+    collections::BTreeMap,
     fs::{self, OpenOptions},
     io::{ErrorKind, Write},
     path::{Path, PathBuf},
@@ -194,6 +195,19 @@ pub(crate) async fn close_project(app: AppHandle) -> Result<GraphSnapshot, Strin
         let snapshot = app.state::<GraphState>().close_project()?;
         serial.reset(&app)?;
         Ok(snapshot)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn preview_project_files(
+    app: AppHandle,
+    graph_id: Uuid,
+) -> Result<BTreeMap<String, String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let graph = app.state::<GraphState>().graph_for_preview(graph_id)?;
+        pulse_platformio::render_project_files(&graph)
     })
     .await
     .map_err(|error| error.to_string())?

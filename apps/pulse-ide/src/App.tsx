@@ -46,6 +46,7 @@ export default function App() {
 				<LeftActivityBar
 					nodesOpen={leftPanel === "nodes"}
 					variablesOpen={leftPanel === "variables"}
+					projectOpen={leftPanel === "project"}
 					runOpen={outputOpen && outputTool === "run"}
 					serialMonitorOpen={outputOpen && outputTool === "serial-monitor"}
 					errorsOpen={outputOpen && outputTool === "errors"}
@@ -53,6 +54,7 @@ export default function App() {
 					onToggleSerialMonitor={() => toggleOutput("serial-monitor")}
 					onToggleNodes={() => toggleLeftPanel("nodes")}
 					onToggleVariables={() => toggleLeftPanel("variables")}
+					onToggleProject={() => toggleLeftPanel("project")}
 					onToggleRun={() => toggleOutput("run")}
 				/>
 				<div className="min-h-0 min-w-0 flex-1">

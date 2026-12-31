@@ -18,6 +18,7 @@ use std::{
 };
 use task::Task;
 pub use task::{CancellationToken, ProgressEvent};
+pub use workspace::render_project_files;
 
 #[derive(Clone, Copy)]
 enum Operation<'a> {

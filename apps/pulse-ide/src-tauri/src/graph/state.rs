@@ -151,6 +151,17 @@ impl GraphState {
         Ok(GraphSnapshot::from(&*editor))
     }
 
+    pub(crate) fn graph_for_preview(&self, graph_id: Uuid) -> Result<Graph, String> {
+        let editor = self
+            .0
+            .lock()
+            .map_err(|_| "Graph state is unavailable".to_owned())?;
+        if editor.graph.id() != graph_id {
+            return Err("The active project has changed".to_owned());
+        }
+        Ok(editor.graph.clone())
+    }
+
     pub(crate) fn project_context(&self) -> Result<(Graph, PathBuf), String> {
         let editor = self
             .0
