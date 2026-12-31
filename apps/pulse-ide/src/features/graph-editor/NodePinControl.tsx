@@ -33,7 +33,9 @@ export default function NodePinControl({
 		return (
 			<PinControl
 				label={label}
-				value={typeof value === "object" ? value.pin : undefined}
+				value={
+					typeof value === "object" && "pin" in value ? value.pin : undefined
+				}
 				options={options}
 				onChange={(pin) => onChange({ pin })}
 			/>
@@ -49,15 +51,42 @@ export default function NodePinControl({
 				/>
 			);
 		case "int":
-		case "float":
 			return (
 				<NumberControl
 					label={label}
-					integer={pin.dataType === "int"}
-					value={typeof value === "number" ? value : 0}
-					onChange={onChange}
+					integer
+					value={typeof value === "object" && "int" in value ? value.int : "0"}
+					parse={parseInt64}
+					onChange={(int) => onChange({ int })}
 				/>
 			);
+		case "float": {
+			const current =
+				typeof value === "number"
+					? value
+					: typeof value === "object" && "int" in value
+						? value.int
+						: 0;
+			return (
+				<NumberControl
+					label={label}
+					integer={false}
+					value={current}
+					parse={(draft) => {
+						const text = draft.trim();
+						if (!text) return;
+						if (text === current) return current;
+						const parsed = Number(text);
+						if (Number.isFinite(parsed)) return parsed;
+					}}
+					onChange={(parsed) =>
+						typeof parsed === "number"
+							? onChange(parsed)
+							: Promise.resolve(true)
+					}
+				/>
+			);
+		}
 		case "string":
 			return (
 				<StringControl
@@ -67,4 +96,11 @@ export default function NodePinControl({
 				/>
 			);
 	}
+}
+
+function parseInt64(draft: string): string | undefined {
+	const text = draft.trim();
+	if (!/^[+-]?\d+$/.test(text)) return;
+	const value = BigInt(text);
+	if (value >= -(2n ** 63n) && value <= 2n ** 63n - 1n) return String(value);
 }

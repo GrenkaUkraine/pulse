@@ -1,4 +1,4 @@
-use crate::graph::GraphState;
+use crate::{graph::GraphState, ipc_value::IpcValue};
 use pulse_core::{
     board::PinRequirements,
     port::{DataType, PortDirection, PortKind},
@@ -6,6 +6,7 @@ use pulse_core::{
 use pulse_nodes::{
     catalog,
     definition::{ControlKind, DefaultValue, NodeKind, PortDefinition},
+    pin_groups::PinGroupDefinition,
     requirements::NodeRequirements,
 };
 use serde::Serialize;
@@ -20,7 +21,7 @@ pub(crate) struct CatalogEntry {
     category: CatalogCategory,
     pins: Vec<CatalogPin>,
     #[serde(rename = "pinGroups")]
-    pin_groups: Vec<pulse_nodes::pin_groups::PinGroupDefinition>,
+    pin_groups: Vec<CatalogPinGroup>,
     kind: NodeKind,
     #[serde(skip_serializing_if = "Option::is_none")]
     requirements: Option<NodeRequirements>,
@@ -30,6 +31,32 @@ pub(crate) struct CatalogEntry {
 pub(crate) struct CatalogCategory {
     id: String,
     title: String,
+}
+
+#[derive(Serialize)]
+struct CatalogPinGroup(#[serde(with = "IpcPinGroup")] PinGroupDefinition);
+
+#[derive(Serialize)]
+#[serde(remote = "PinGroupDefinition", rename_all = "camelCase")]
+struct IpcPinGroup {
+    id: String,
+    direction: String,
+    data_type: String,
+    initial_count: usize,
+    min_count: usize,
+    max_count: Option<usize>,
+    initial_ids: Vec<String>,
+    title_template: String,
+    #[serde(serialize_with = "serialize_default")]
+    default_value: DefaultValue,
+    show_control: bool,
+}
+
+fn serialize_default<S: serde::Serializer>(
+    value: &DefaultValue,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    IpcValue::from(value.clone()).serialize(serializer)
 }
 
 #[derive(Serialize)]
@@ -45,7 +72,7 @@ pub(crate) struct CatalogPin {
     show_control: bool,
     max_connections: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    default_value: Option<DefaultValue>,
+    default_value: Option<IpcValue>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pin_requirements: Option<PinRequirements>,
 }
@@ -74,7 +101,7 @@ impl From<PortDefinition> for CatalogPin {
             control: port.control,
             show_control: port.show_control,
             max_connections: port.max_connections,
-            default_value: port.default_value,
+            default_value: port.default_value.map(Into::into),
             pin_requirements: port.pin_requirements,
         }
     }
@@ -107,7 +134,11 @@ impl From<pulse_nodes::definition::NodeDefinition> for CatalogEntry {
                 id: definition.category.id,
                 title: definition.category.title,
             },
-            pin_groups: definition.pin_groups,
+            pin_groups: definition
+                .pin_groups
+                .into_iter()
+                .map(CatalogPinGroup)
+                .collect(),
             pins: definition.ports.into_iter().map(CatalogPin::from).collect(),
         }
     }

@@ -39,7 +39,7 @@ export default function VariablesPanel({
 			id: crypto.randomUUID(),
 			name,
 			dataType: "int",
-			initialValue: 0,
+			initialValue: { int: "0" },
 		};
 		if (await mutate({ type: "createVariable", variable })) {
 			setQuery("");

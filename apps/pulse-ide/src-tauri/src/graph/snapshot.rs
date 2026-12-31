@@ -2,7 +2,8 @@ use super::{
     records::{GraphConnection, NodeInstance},
     state::EditorState,
 };
-use pulse_core::{graph::Graph, project::PinMode, variable::Variable};
+use crate::ipc_value::{IpcValue, IpcVariable};
+use pulse_core::{graph::Graph, project::PinMode};
 use serde::Serialize;
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -14,8 +15,8 @@ pub(crate) struct GraphSnapshot {
     project_path: Option<PathBuf>,
     project: ProjectSnapshot,
     variable_node_definitions: Vec<crate::catalog::CatalogEntry>,
-    variables: Vec<Variable>,
-    nodes: Vec<NodeInstance>,
+    variables: Vec<IpcVariable>,
+    nodes: Vec<NodeInstance<IpcValue>>,
     edges: Vec<GraphConnection>,
     can_undo: bool,
     can_redo: bool,
@@ -92,7 +93,7 @@ impl From<&Graph> for GraphSnapshot {
                     .collect(),
             },
             variable_node_definitions: crate::catalog::variable_definitions(graph),
-            variables: graph.variables().to_vec(),
+            variables: graph.variables().iter().map(IpcVariable::from).collect(),
             nodes: NodeInstance::from_graph(graph),
             edges: GraphConnection::from_graph(graph),
             can_undo: false,

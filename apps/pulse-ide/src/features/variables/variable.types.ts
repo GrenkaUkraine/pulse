@@ -1,3 +1,5 @@
+import type { IntValue } from "../graph-editor/node.types";
+
 export type VariableOperation = "get" | "set";
 
 interface VariableBase {
@@ -8,6 +10,7 @@ interface VariableBase {
 export type VariableDefinition = VariableBase &
 	(
 		| { dataType: "boolean"; initialValue: boolean }
-		| { dataType: "int" | "float"; initialValue: number }
+		| { dataType: "int"; initialValue: IntValue }
+		| { dataType: "float"; initialValue: number }
 		| { dataType: "string"; initialValue: string }
 	);

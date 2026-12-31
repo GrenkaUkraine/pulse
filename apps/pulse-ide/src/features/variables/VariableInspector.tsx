@@ -109,7 +109,7 @@ export default function VariableInspector({
 									value={variable.initialValue}
 									pinOptions={[]}
 									onChange={(initialValue) =>
-										typeof initialValue === "object"
+										typeof initialValue === "object" && "pin" in initialValue
 											? Promise.resolve(false)
 											: update({ initialValue })
 									}

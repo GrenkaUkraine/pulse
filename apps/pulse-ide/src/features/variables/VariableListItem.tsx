@@ -29,7 +29,9 @@ export default function VariableListItem({
 	const value =
 		variable.dataType === "string"
 			? JSON.stringify(variable.initialValue)
-			: String(variable.initialValue);
+			: variable.dataType === "int"
+				? variable.initialValue.int
+				: String(variable.initialValue);
 	return (
 		<li>
 			<ContextMenu.Root>

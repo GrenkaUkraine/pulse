@@ -1,10 +1,10 @@
 use super::pin_groups::edit_group_pin;
+use crate::ipc_value::{IpcValue, IpcVariable};
 use pulse_core::{
     graph::Graph,
     node::NodePosition,
     port::PortDirection,
     project::PinMode,
-    value::Value,
     variable::{Variable, VariableOperation, VariableType},
 };
 use pulse_nodes::catalog;
@@ -42,13 +42,13 @@ pub(crate) enum GraphAction {
         port_id: String,
     },
     CreateVariable {
-        variable: Variable,
+        variable: IpcVariable,
     },
     UpdateVariable {
         variable_id: Uuid,
         name: Option<String>,
         data_type: Option<VariableType>,
-        initial_value: Option<Value>,
+        initial_value: Option<IpcValue>,
     },
     DeleteVariable {
         variable_id: Uuid,
@@ -93,7 +93,7 @@ pub(crate) enum GraphAction {
     SetValue {
         node_id: Uuid,
         port_id: String,
-        value: Value,
+        value: IpcValue,
     },
     DeleteElements {
         node_ids: Vec<Uuid>,
@@ -133,7 +133,7 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
             port_id,
         } => edit_group_pin(graph, node_id, &group_id, Some(&port_id))?,
         GraphAction::CreateVariable { variable } => graph
-            .add_variable(variable)
+            .add_variable(Variable::try_from(variable).map_err(|error| error.to_string())?)
             .map_err(|error| error.to_string())?,
         GraphAction::UpdateVariable {
             variable_id,
@@ -145,7 +145,7 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
                 .variable(variable_id)
                 .ok_or_else(|| "Variable does not exist".to_owned())?;
             let data_type = data_type.unwrap_or(old.data_type());
-            let value = initial_value.unwrap_or_else(|| {
+            let value = initial_value.map(Into::into).unwrap_or_else(|| {
                 if data_type == old.data_type() {
                     old.initial_value().clone()
                 } else {
@@ -243,7 +243,7 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
             value,
         } => {
             graph
-                .set_node_value(node_id, &port_id, value)
+                .set_node_value(node_id, &port_id, value.into())
                 .map_err(|error| error.to_string())?;
         }
         GraphAction::DeleteElements { node_ids, edge_ids } => {

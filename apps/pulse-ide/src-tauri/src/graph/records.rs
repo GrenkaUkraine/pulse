@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct NodeInstance {
+pub(crate) struct NodeInstance<V = Value> {
     pub(crate) id: Uuid,
     pub(crate) type_id: String,
     #[serde(default)]
@@ -20,7 +20,7 @@ pub(crate) struct NodeInstance {
     pub(crate) label: Option<String>,
     pub(crate) enabled: bool,
     pub(crate) position: NodePosition,
-    pub(crate) values: HashMap<String, Value>,
+    pub(crate) values: HashMap<String, V>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -33,7 +33,7 @@ pub(crate) struct GraphConnection {
     pub(crate) target_handle: String,
 }
 
-impl NodeInstance {
+impl<V: From<Value>> NodeInstance<V> {
     pub(crate) fn from_graph(graph: &Graph) -> Vec<Self> {
         let mut nodes: Vec<_> = graph.nodes().map(Self::from).collect();
         nodes.sort_by_key(|node| node.id);
@@ -41,7 +41,7 @@ impl NodeInstance {
     }
 }
 
-impl From<&Node> for NodeInstance {
+impl<V: From<Value>> From<&Node> for NodeInstance<V> {
     fn from(node: &Node) -> Self {
         Self {
             id: node.id(),
@@ -51,7 +51,11 @@ impl From<&Node> for NodeInstance {
             label: node.label().map(str::to_owned),
             enabled: node.enabled(),
             position: node.position().clone(),
-            values: node.values().clone(),
+            values: node
+                .values()
+                .iter()
+                .map(|(id, value)| (id.clone(), value.clone().into()))
+                .collect(),
         }
     }
 }

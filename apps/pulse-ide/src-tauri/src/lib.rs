@@ -2,6 +2,7 @@ mod catalog;
 mod devices;
 mod diagnostics;
 mod graph;
+mod ipc_value;
 mod project;
 mod serial_monitor;
 mod tasks;

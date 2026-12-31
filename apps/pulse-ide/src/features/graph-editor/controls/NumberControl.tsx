@@ -1,30 +1,24 @@
 import { TextField } from "@radix-ui/themes";
 import { useEditableField } from "../../project/useEditableField";
 
-interface NumberControlProps {
-	value: number;
+interface NumberControlProps<T extends number | string> {
+	value: T;
 	label: string;
 	integer: boolean;
-	onChange: (value: number) => Promise<boolean>;
+	parse: (draft: string) => T | undefined;
+	onChange: (value: T) => Promise<boolean>;
 }
 
-export default function NumberControl({
+export default function NumberControl<T extends number | string>({
 	value,
 	label,
 	integer,
+	parse,
 	onChange,
-}: NumberControlProps) {
+}: NumberControlProps<T>) {
 	const field = useEditableField({
 		value,
-		parse(draft) {
-			const parsed = Number(draft);
-			if (
-				draft.trim() &&
-				Number.isFinite(parsed) &&
-				(!integer || Number.isSafeInteger(parsed))
-			)
-				return parsed;
-		},
+		parse,
 		onCommit: onChange,
 	});
 	return (

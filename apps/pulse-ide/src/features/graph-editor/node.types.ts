@@ -8,7 +8,8 @@ export type PinControlKind =
 	| "decimal"
 	| "text"
 	| "pin";
-export type PinValue = boolean | number | string | { pin: string };
+export type IntValue = { int: string };
+export type PinValue = boolean | number | string | IntValue | { pin: string };
 
 export interface PinRequirements {
 	capabilities: string[];
@@ -55,7 +56,7 @@ export interface PinGroupDefinition {
 	maxCount: number | null;
 	initialIds: string[];
 	titleTemplate: string;
-	defaultValue: number;
+	defaultValue: IntValue;
 	showControl: boolean;
 }
 
