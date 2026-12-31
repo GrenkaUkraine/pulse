@@ -1,3 +1,4 @@
+import type { XYPosition } from "@xyflow/react";
 import type { GraphFragment } from "./graph.api";
 import {
 	readGraphFragment,
@@ -8,6 +9,10 @@ import {
 const pasteStep = 24;
 let clipboard: GraphFragment | undefined;
 let pasteOffset = pasteStep;
+
+export function hasGraphClipboard() {
+	return Boolean(clipboard);
+}
 
 function editableGraph() {
 	const state = useGraphStore.getState();
@@ -58,7 +63,7 @@ export async function copyGraphSelection(cut = false) {
 
 async function insertFragment(
 	fragment: GraphFragment,
-	offset: number,
+	offset: XYPosition,
 	graph: NonNullable<ReturnType<typeof editableGraph>>,
 ) {
 	const nodeIds = new Map<string, string>();
@@ -68,15 +73,33 @@ async function insertFragment(
 		return {
 			...node,
 			id,
-			position: { x: node.position.x + offset, y: node.position.y + offset },
+			position: {
+				x: node.position.x + offset.x,
+				y: node.position.y + offset.y,
+			},
 		};
 	});
+	const pointIds = new Map<string, string>();
 	const edges = fragment.edges.map((edge) => {
 		const source = nodeIds.get(edge.source);
 		const target = nodeIds.get(edge.target);
 		if (!source || !target)
 			throw new Error("Clipboard connection has a missing node");
-		return { ...edge, id: crypto.randomUUID(), source, target };
+		const route = edge.route?.map((point) => {
+			let id = pointIds.get(point.id);
+			if (!id) {
+				id = crypto.randomUUID();
+				pointIds.set(point.id, id);
+			}
+			return {
+				id,
+				position: {
+					x: point.position.x + offset.x,
+					y: point.position.y + offset.y,
+				},
+			};
+		});
+		return { ...edge, id: crypto.randomUUID(), source, target, route };
 	});
 	if (
 		!(await graph.mutate({ type: "pasteElements", nodes, edges })) ||
@@ -95,19 +118,32 @@ async function insertFragment(
 	});
 }
 
-export async function pasteGraphSelection() {
+export async function pasteGraphSelection(at?: XYPosition) {
 	const graph = editableGraph();
 	if (!graph) return;
 	await waitForGraphActions();
 	if (!clipboard || !isSameProject(graph)) return;
-	const offset = pasteOffset;
-	pasteOffset += pasteStep;
+	const offset = at
+		? clipboard.nodes.reduce(
+				(result, { position }) => ({
+					x: Math.max(result.x, at.x - position.x),
+					y: Math.max(result.y, at.y - position.y),
+				}),
+				{ x: -Infinity, y: -Infinity },
+			)
+		: { x: pasteOffset, y: pasteOffset };
+	if (!at) pasteOffset += pasteStep;
 	await insertFragment(clipboard, offset, graph);
 }
 
 export async function duplicateGraphSelection() {
 	const result = await copySelection();
-	if (result) await insertFragment(result.fragment, pasteStep, result.graph);
+	if (result)
+		await insertFragment(
+			result.fragment,
+			{ x: pasteStep, y: pasteStep },
+			result.graph,
+		);
 }
 
 export function setGraphSelection(selected: boolean) {

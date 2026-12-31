@@ -1,4 +1,6 @@
 import { BaseEdge, type EdgeProps } from "@xyflow/react";
+import type { PulseEdgeType } from "./graph.api";
+import { useGraphStore } from "./graph.store";
 
 export default function PulseEdge({
 	sourceX,
@@ -6,22 +8,40 @@ export default function PulseEdge({
 	targetX,
 	targetY,
 	style,
-	...props
-}: EdgeProps) {
-	const path = getPulseEdgePath(sourceX, sourceY, targetX, targetY);
-
-	return (
-		<BaseEdge
-			id={props.id}
-			path={path}
-			interactionWidth={props.interactionWidth}
-			style={{
-				...style,
-				stroke: "var(--pulse-edge-stroke, white)",
-				strokeWidth: 1.5,
-			}}
-		/>
+	id,
+	interactionWidth,
+	data,
+}: EdgeProps<PulseEdgeType>) {
+	const preview = useGraphStore((state) =>
+		data?.route?.some((point) => point.id === state.wirePointPreview?.id)
+			? state.wirePointPreview
+			: null,
 	);
+	const points = [
+		{ id: "source", position: { x: sourceX, y: sourceY } },
+		...(data?.route?.map((point) =>
+			point.id === preview?.id ? preview : point,
+		) ?? []),
+		{ id: "target", position: { x: targetX, y: targetY } },
+	];
+
+	return points.slice(1).map(({ id: pointId, position }, index) => {
+		const from = points[index].position;
+		return (
+			<g key={pointId} data-wire-segment={index}>
+				<BaseEdge
+					id={index === 0 ? id : undefined}
+					path={getPulseEdgePath(from.x, from.y, position.x, position.y)}
+					interactionWidth={interactionWidth}
+					style={{
+						...style,
+						stroke: "var(--pulse-edge-stroke, white)",
+						strokeWidth: 1.5,
+					}}
+				/>
+			</g>
+		);
+	});
 }
 
 export function getPulseEdgePath(

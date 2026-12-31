@@ -172,10 +172,12 @@ export function useWireCutting() {
 					)
 				) {
 					current.cut.add(wire.id);
-					wire.path.classList.add("pulse-edge-cut");
 					break;
 				}
 			}
+		}
+		for (const wire of current.wires) {
+			if (current.cut.has(wire.id)) wire.path.classList.add("pulse-edge-cut");
 		}
 		current.previous = point;
 	}

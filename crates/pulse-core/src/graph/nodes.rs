@@ -38,13 +38,7 @@ impl Graph {
             {
                 continue;
             }
-            replacement.connect_with_id(
-                edge.id(),
-                edge.from_node(),
-                edge.from_port(),
-                edge.to_node(),
-                edge.to_port(),
-            )?;
+            replacement.add_connection(edge.clone())?;
         }
         *self = replacement;
         Ok(())

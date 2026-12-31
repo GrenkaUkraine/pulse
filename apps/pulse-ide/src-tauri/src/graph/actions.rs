@@ -110,6 +110,24 @@ pub(crate) enum GraphAction {
         target: Uuid,
         target_handle: String,
     },
+    AddWirePoint {
+        edge_id: Uuid,
+        index: usize,
+        position: NodePosition,
+    },
+    MoveWirePoint {
+        point_id: Uuid,
+        position: NodePosition,
+    },
+    RemoveWirePoint {
+        point_id: Uuid,
+    },
+    BranchWire {
+        edge_id: Uuid,
+        point_id: Uuid,
+        target: Uuid,
+        target_handle: String,
+    },
     Disconnect {
         edge_id: Uuid,
     },
@@ -120,6 +138,9 @@ impl GraphAction {
         !matches!(
             self,
             Self::MoveNodes { .. }
+                | Self::AddWirePoint { .. }
+                | Self::MoveWirePoint { .. }
+                | Self::RemoveWirePoint { .. }
                 | Self::SetLabel { .. }
                 | Self::SetPinName { .. }
                 | Self::SetProjectName { .. }
@@ -288,6 +309,27 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
         } => {
             graph
                 .connect_or_replace(source, &source_handle, target, &target_handle)
+                .map_err(|error| error.to_string())?;
+        }
+        GraphAction::AddWirePoint {
+            edge_id,
+            index,
+            position,
+        } => graph
+            .insert_wire_point(edge_id, index, position)
+            .map_err(|error| error.to_string())?,
+        GraphAction::MoveWirePoint { point_id, position } => graph
+            .move_wire_point(point_id, position)
+            .map_err(|error| error.to_string())?,
+        GraphAction::RemoveWirePoint { point_id } => graph.remove_wire_point(point_id),
+        GraphAction::BranchWire {
+            edge_id,
+            point_id,
+            target,
+            target_handle,
+        } => {
+            graph
+                .branch_wire(edge_id, point_id, target, &target_handle)
                 .map_err(|error| error.to_string())?;
         }
         GraphAction::Disconnect { edge_id } => {

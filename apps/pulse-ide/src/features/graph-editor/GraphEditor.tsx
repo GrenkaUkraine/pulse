@@ -1,3 +1,4 @@
+import { ContextMenu } from "@radix-ui/themes";
 import {
 	Background,
 	BackgroundVariant,
@@ -11,6 +12,7 @@ import {
 	type XYPosition,
 } from "@xyflow/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { runApplicationCommand } from "../../app/application.commands";
 import { cn } from "../../shared/lib/cn";
 import PanelContainer from "../../shared/ui/PanelContainer";
 import { getConnectionLimits } from "./connection-preview";
@@ -24,14 +26,28 @@ import PulseConnectionLine, {
 import PulseEdge from "./PulseEdge";
 import PulseNode from "./PulseNode";
 import { useWireCutting } from "./useWireCutting";
+import WirePoints from "./WirePoints";
 
 const nodeTypes = { pulse: PulseNode } satisfies NodeTypes;
 const edgeTypes = { pulse: PulseEdge };
 const defaultEdgeOptions = { type: "pulse" };
+const nodeCommands = [
+	{ id: "cut", label: "Cut" },
+	{ id: "copy", label: "Copy" },
+	{ id: "duplicate", label: "Duplicate" },
+	{ id: "delete", label: "Delete" },
+] as const;
 
 export default function GraphEditor() {
 	const [miniMapOpen, setMiniMapOpen] = useState(true);
 	const [creation, setCreation] = useState<NodeCreationRequest | null>(null);
+	const [context, setContext] = useState<{
+		graphId: string;
+		edgeId?: string;
+		segment?: number;
+		pointId?: string;
+		position: XYPosition;
+	} | null>(null);
 	const graphSurface = useRef<HTMLDivElement>(null);
 	const { screenToFlowPosition } = useReactFlow();
 	const { cutting, handlers } = useWireCutting();
@@ -114,110 +130,248 @@ export default function GraphEditor() {
 		);
 	};
 
+	function openContext(
+		event: React.MouseEvent,
+		target: {
+			nodeId?: string;
+			edgeId?: string;
+			segment?: number;
+			pointId?: string;
+		},
+	) {
+		const state = useGraphStore.getState();
+		if (!state.graphId || state.status !== "ready" || state.transitioning) {
+			event.preventDefault();
+			return;
+		}
+		if (
+			target.nodeId &&
+			!state.nodes.some((node) => node.id === target.nodeId && node.selected)
+		) {
+			useGraphStore.setState({
+				selectedVariableId: null,
+				nodes: state.nodes.map((node) => ({
+					...node,
+					selected: node.id === target.nodeId,
+				})),
+				edges: state.edges.map((edge) => ({ ...edge, selected: false })),
+			});
+		}
+		window.getSelection()?.removeAllRanges();
+		setCreation(null);
+		setContext({
+			graphId: state.graphId,
+			...target,
+			position: screenToFlowPosition({ x: event.clientX, y: event.clientY }),
+		});
+	}
+
 	return (
 		<PanelContainer
 			hasPadding={false}
 			hasGap={false}
 			className="select-none overflow-hidden"
 		>
-			<div
-				{...handlers}
-				ref={graphSurface}
-				tabIndex={-1}
-				onPointerDownCapture={(event) => {
-					handlers.onPointerDownCapture(event);
-					if (
-						!event.defaultPrevented &&
-						event.button === 0 &&
-						event.target instanceof Element &&
-						event.target.closest(
-							".react-flow__pane, .react-flow__node, .react-flow__edge",
-						) &&
-						!event.target.closest(
-							"input, textarea, select, button, [contenteditable]",
-						)
-					) {
-						graphSurface.current?.focus({ preventScroll: true });
-						window.getSelection()?.removeAllRanges();
-					}
-				}}
-				className={
-					cutting
-						? "h-full outline-none pulse-wire-cutting"
-						: "h-full outline-none"
-				}
-			>
-				<ReactFlow
-					key={graphId}
-					className={cn(
-						"pulse-graph",
-						navigator.userAgent.includes("Linux") && "pulse-graph-linux",
-					)}
-					proOptions={{ hideAttribution: true }}
-					nodes={nodes}
-					nodeTypes={nodeTypes}
-					edges={edges}
-					edgeTypes={edgeTypes}
-					defaultEdgeOptions={defaultEdgeOptions}
-					connectionLineComponent={PulseConnectionLine}
-					onConnect={onConnect}
-					onConnectEnd={onConnectEnd}
-					onPaneContextMenu={(event) => {
-						event.preventDefault();
-						openCreation({ x: event.clientX, y: event.clientY });
-					}}
-					isValidConnection={canConnect}
-					onNodesChange={onNodesChange}
-					onEdgesChange={onEdgesChange}
-					onPaneClick={() => useGraphStore.getState().selectVariable(null)}
-					onSelectionStart={() => window.getSelection()?.removeAllRanges()}
-					deleteKeyCode={null}
-					onEdgeDoubleClick={(event, edge) => {
-						event.preventDefault();
-						void mutate({ type: "disconnect", edgeId: edge.id });
-					}}
-					onBeforeDelete={async ({ nodes, edges }) => {
-						await mutate({
-							type: "deleteElements",
-							nodeIds: nodes.map((node) => node.id),
-							edgeIds: edges.map((edge) => edge.id),
-						});
-						return false;
-					}}
-					nodesDraggable={status === "ready"}
-					nodesConnectable={status === "ready"}
-					colorMode="dark"
-					fitView
-				>
-					<Background
-						variant={BackgroundVariant.Dots}
-						color="var(--gray-6)"
-						gap={20}
-						size={1}
-					/>
-					<GraphMiniMap
-						open={miniMapOpen}
-						onToggle={() => setMiniMapOpen((open) => !open)}
-					/>
-					<GraphControls />
-					{activeCreation?.wire && (
-						<ViewportPortal>
-							<svg
-								aria-hidden="true"
-								className="pulse-pending-connection pointer-events-none absolute left-0 top-0 overflow-visible"
-								width={1}
-								height={1}
+			<ContextMenu.Root key={graphId}>
+				<ContextMenu.Trigger>
+					<div
+						{...handlers}
+						ref={graphSurface}
+						tabIndex={-1}
+						onContextMenuCapture={(event) => {
+							if (!(event.target instanceof Element)) return;
+							if (event.target.closest("input, textarea, [contenteditable]")) {
+								event.stopPropagation();
+								return;
+							}
+							const pointId = event.target
+								.closest("[data-wire-point]")
+								?.getAttribute("data-wire-point");
+							if (pointId) {
+								openContext(event, { pointId });
+							} else if (
+								!event.target.closest(
+									".react-flow__node, .react-flow__edge, .react-flow__nodesselection-rect",
+								)
+							) {
+								event.preventDefault();
+							}
+						}}
+						onPointerDownCapture={(event) => {
+							handlers.onPointerDownCapture(event);
+							if (
+								!event.defaultPrevented &&
+								event.button === 0 &&
+								event.target instanceof Element &&
+								event.target.closest(
+									".react-flow__pane, .react-flow__node, .react-flow__edge, [data-wire-point]",
+								) &&
+								!event.target.closest(
+									"input, textarea, select, button:not([data-wire-point]), [contenteditable]",
+								)
+							) {
+								graphSurface.current?.focus({ preventScroll: true });
+								window.getSelection()?.removeAllRanges();
+							}
+						}}
+						className={
+							cutting
+								? "h-full outline-none pulse-wire-cutting"
+								: "h-full outline-none"
+						}
+					>
+						<ReactFlow
+							key={graphId}
+							className={cn(
+								"pulse-graph",
+								navigator.userAgent.includes("Linux") && "pulse-graph-linux",
+							)}
+							proOptions={{ hideAttribution: true }}
+							nodes={nodes}
+							nodeTypes={nodeTypes}
+							edges={edges}
+							edgeTypes={edgeTypes}
+							defaultEdgeOptions={defaultEdgeOptions}
+							connectionLineComponent={PulseConnectionLine}
+							onConnect={onConnect}
+							onConnectEnd={onConnectEnd}
+							onPaneContextMenu={(event) => {
+								event.preventDefault();
+								openCreation({ x: event.clientX, y: event.clientY });
+							}}
+							onNodeContextMenu={(event, node) =>
+								openContext(event, { nodeId: node.id })
+							}
+							onEdgeContextMenu={(event, edge) => {
+								const segment =
+									event.target instanceof Element
+										? event.target
+												.closest("[data-wire-segment]")
+												?.getAttribute("data-wire-segment")
+										: undefined;
+								openContext(event, {
+									edgeId: edge.id,
+									segment: Number(segment ?? 0),
+								});
+							}}
+							onSelectionContextMenu={(event) => openContext(event, {})}
+							isValidConnection={canConnect}
+							onNodesChange={onNodesChange}
+							onEdgesChange={onEdgesChange}
+							onPaneClick={() => useGraphStore.getState().selectVariable(null)}
+							onSelectionStart={() => window.getSelection()?.removeAllRanges()}
+							deleteKeyCode={null}
+							onEdgeDoubleClick={(event, edge) => {
+								event.preventDefault();
+								void mutate({ type: "disconnect", edgeId: edge.id });
+							}}
+							onBeforeDelete={async ({ nodes, edges }) => {
+								await mutate({
+									type: "deleteElements",
+									nodeIds: nodes.map((node) => node.id),
+									edgeIds: edges.map((edge) => edge.id),
+								});
+								return false;
+							}}
+							nodesDraggable={status === "ready"}
+							nodesConnectable={status === "ready"}
+							colorMode="dark"
+							fitView
+						>
+							<Background
+								variant={BackgroundVariant.Dots}
+								color="var(--gray-6)"
+								gap={20}
+								size={1}
+							/>
+							<GraphMiniMap
+								open={miniMapOpen}
+								onToggle={() => setMiniMapOpen((open) => !open)}
+							/>
+							<GraphControls />
+							<WirePoints />
+							{activeCreation?.wire && (
+								<ViewportPortal>
+									<svg
+										aria-hidden="true"
+										className="pulse-pending-connection pointer-events-none absolute left-0 top-0 overflow-visible"
+										width={1}
+										height={1}
+									>
+										<PulseConnectionPath
+											from={activeCreation.wire.start}
+											to={activeCreation.position}
+											fromType={activeCreation.wire.fromType}
+										/>
+									</svg>
+								</ViewportPortal>
+							)}
+						</ReactFlow>
+					</div>
+				</ContextMenu.Trigger>
+				{context && context.graphId === graphId && (
+					<ContextMenu.Content
+						size="1"
+						onCloseAutoFocus={(event) => {
+							event.preventDefault();
+							graphSurface.current?.focus({ preventScroll: true });
+						}}
+					>
+						{context.pointId ? (
+							<ContextMenu.Item
+								color="red"
+								onSelect={() => {
+									if (context.pointId)
+										void mutate({
+											type: "removeWirePoint",
+											pointId: context.pointId,
+										});
+								}}
 							>
-								<PulseConnectionPath
-									from={activeCreation.wire.start}
-									to={activeCreation.position}
-									fromType={activeCreation.wire.fromType}
-								/>
-							</svg>
-						</ViewportPortal>
-					)}
-				</ReactFlow>
-			</div>
+								Remove Reroute Point
+							</ContextMenu.Item>
+						) : context.edgeId ? (
+							<>
+								<ContextMenu.Item
+									onSelect={() => {
+										if (context.edgeId)
+											void mutate({
+												type: "addWirePoint",
+												edgeId: context.edgeId,
+												index: context.segment ?? 0,
+												position: context.position,
+											});
+									}}
+								>
+									Add Reroute Point
+								</ContextMenu.Item>
+								<ContextMenu.Item
+									color="red"
+									onSelect={() => {
+										if (context.edgeId)
+											void mutate({
+												type: "disconnect",
+												edgeId: context.edgeId,
+											});
+									}}
+								>
+									Disconnect
+								</ContextMenu.Item>
+							</>
+						) : (
+							nodeCommands.map((command) => (
+								<ContextMenu.Item
+									key={command.id}
+									color={command.id === "delete" ? "red" : undefined}
+									onSelect={() => runApplicationCommand(command.id)}
+								>
+									{command.label}
+								</ContextMenu.Item>
+							))
+						)}
+					</ContextMenu.Content>
+				)}
+			</ContextMenu.Root>
 			{activeCreation && (
 				<NodeCreationMenu
 					key={`${activeCreation.client.x}:${activeCreation.client.y}:${activeCreation.from?.nodeId ?? ""}:${activeCreation.from?.portId ?? ""}`}

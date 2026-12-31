@@ -1,6 +1,6 @@
 use pulse_core::{
     board::BoardDefinition,
-    connection::Connection,
+    connection::{Connection, WirePoint},
     graph::Graph,
     node::{Node, NodePosition},
     value::Value,
@@ -32,6 +32,8 @@ pub(crate) struct GraphConnection {
     pub(crate) source_handle: String,
     pub(crate) target: Uuid,
     pub(crate) target_handle: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) route: Vec<WirePoint>,
 }
 
 impl<V: Into<Value>> NodeInstance<V> {
@@ -106,12 +108,13 @@ impl<V: From<Value>> From<&Node> for NodeInstance<V> {
 impl GraphConnection {
     pub(crate) fn add_to(&self, graph: &mut Graph) -> Result<(), String> {
         graph
-            .connect_with_id(
+            .connect_with_route(
                 self.id,
                 self.source,
                 &self.source_handle,
                 self.target,
                 &self.target_handle,
+                self.route.clone(),
             )
             .map_err(|error| error.to_string())?;
         Ok(())
@@ -130,6 +133,7 @@ impl From<&Connection> for GraphConnection {
             source_handle: edge.from_port().to_owned(),
             target: edge.to_node(),
             target_handle: edge.to_port().to_owned(),
+            route: edge.route().to_vec(),
         }
     }
 }

@@ -112,7 +112,10 @@ export function createGraphRequests(
 								(id) => session.confirmedIds.get(id) ?? id,
 							),
 						};
-					} else if (action.type === "disconnect") {
+					} else if (
+						action.type === "disconnect" ||
+						action.type === "addWirePoint"
+					) {
 						request = {
 							...action,
 							edgeId: session.confirmedIds.get(action.edgeId) ?? action.edgeId,

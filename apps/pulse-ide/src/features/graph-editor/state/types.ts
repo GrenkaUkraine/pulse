@@ -3,7 +3,12 @@ import type { StoreApi } from "zustand";
 import type { GraphDiagnostic } from "../../diagnostics/diagnostics.types";
 import type { ProjectSettings } from "../../project/project.types";
 import type { VariableDefinition } from "../../variables/variable.types";
-import type { GraphAction, GraphSnapshot } from "../graph.api";
+import type {
+	GraphAction,
+	GraphSnapshot,
+	PulseEdgeType,
+	WirePoint,
+} from "../graph.api";
 import type { NodeDefinition, NodeInstance } from "../node.types";
 import type { PulseNodeType } from "../PulseNode";
 
@@ -16,7 +21,8 @@ export interface GraphState {
 	projectPath: string | null;
 	project: ProjectSettings | null;
 	nodes: PulseNodeType[];
-	edges: Edge[];
+	edges: PulseEdgeType[];
+	wirePointPreview: WirePoint | null;
 	canUndo: boolean;
 	canRedo: boolean;
 	pending: number;

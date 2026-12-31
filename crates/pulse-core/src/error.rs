@@ -7,6 +7,9 @@ pub enum Error {
     InvalidVariable(String),
     InvalidPinGroup(String),
     InvalidNodePosition,
+    InvalidWireRoute,
+    ConnectionNotFound(Uuid),
+    WirePointNotFound(Uuid),
     VariableNotFound(Uuid),
     DuplicateId(String),
     Empty(String),
@@ -37,6 +40,9 @@ impl fmt::Display for Error {
             Self::InvalidNodePosition => {
                 formatter.write_str("Node coordinates must be finite numbers")
             }
+            Self::InvalidWireRoute => formatter.write_str("invalid wire route"),
+            Self::ConnectionNotFound(id) => write!(formatter, "connection `{id}` does not exist"),
+            Self::WirePointNotFound(id) => write!(formatter, "wire point `{id}` does not exist"),
             Self::VariableNotFound(id) => write!(formatter, "variable `{id}` does not exist"),
             Self::DuplicateId(id) => write!(formatter, "an item with ID `{id}` already exists"),
             Self::Empty(field) => write!(formatter, "{field} cannot be empty or whitespace-only"),

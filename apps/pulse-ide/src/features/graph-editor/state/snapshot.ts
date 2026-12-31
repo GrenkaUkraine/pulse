@@ -1,7 +1,6 @@
-import type { Edge } from "@xyflow/react";
 import { pinModeLabels } from "../../project/project.types";
 import { previewConnection } from "../connection-preview";
-import type { GraphSnapshot } from "../graph.api";
+import type { GraphSnapshot, PulseEdgeType } from "../graph.api";
 import type { NodeDefinition } from "../node.types";
 import type { PulseNodeType } from "../PulseNode";
 import { resolveNodePins } from "../pin-groups";
@@ -70,9 +69,10 @@ export function snapshotState(
 			},
 		};
 	});
-	let edges: Edge[] = snapshot.edges.map((edge) => ({
+	let edges: PulseEdgeType[] = snapshot.edges.map(({ route, ...edge }) => ({
 		...existingEdges.get(edge.id),
 		...edge,
+		data: route?.length ? { route } : undefined,
 		type: "pulse",
 	}));
 	for (const edge of session.pendingConnections.values()) {

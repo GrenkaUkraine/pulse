@@ -1,5 +1,13 @@
+use crate::node::NodePosition;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct WirePoint {
+    pub id: Uuid,
+    pub position: NodePosition,
+}
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct Connection {
@@ -8,6 +16,8 @@ pub struct Connection {
     from_port: String,
     to_node: Uuid,
     to_port: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) route: Vec<WirePoint>,
 }
 
 impl Connection {
@@ -24,7 +34,12 @@ impl Connection {
             from_port: from_port.into(),
             to_node,
             to_port: to_port.into(),
+            route: Vec::new(),
         }
+    }
+
+    pub fn route(&self) -> &[WirePoint] {
+        &self.route
     }
 
     pub fn id(&self) -> Uuid {

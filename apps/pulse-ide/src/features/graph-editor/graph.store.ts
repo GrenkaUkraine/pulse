@@ -70,6 +70,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
 		project: null,
 		nodes: [],
 		edges: [],
+		wirePointPreview: null,
 		canUndo: false,
 		canRedo: false,
 		pending: 0,

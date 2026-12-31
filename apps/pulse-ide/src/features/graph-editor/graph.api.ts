@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { Edge, XYPosition } from "@xyflow/react";
 import type { GraphDiagnostic } from "../diagnostics/diagnostics.types";
 import type { PinMode, ProjectSettings } from "../project/project.types";
 import type {
@@ -7,12 +8,20 @@ import type {
 } from "../variables/variable.types";
 import type { NodeDefinition, NodeInstance, PinValue } from "./node.types";
 
+export interface WirePoint {
+	id: string;
+	position: XYPosition;
+}
+
+export type PulseEdgeType = Edge<{ route?: WirePoint[] }>;
+
 export interface GraphConnection {
 	id: string;
 	source: string;
 	sourceHandle: string;
 	target: string;
 	targetHandle: string;
+	route?: WirePoint[];
 }
 
 export interface GraphSnapshot {
@@ -71,6 +80,21 @@ export type GraphAction =
 			type: "connect";
 			source: string;
 			sourceHandle: string;
+			target: string;
+			targetHandle: string;
+	  }
+	| {
+			type: "addWirePoint";
+			edgeId: string;
+			index: number;
+			position: XYPosition;
+	  }
+	| { type: "moveWirePoint"; pointId: string; position: XYPosition }
+	| { type: "removeWirePoint"; pointId: string }
+	| {
+			type: "branchWire";
+			edgeId: string;
+			pointId: string;
 			target: string;
 			targetHandle: string;
 	  }

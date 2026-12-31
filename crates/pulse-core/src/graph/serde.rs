@@ -66,17 +66,7 @@ impl<'de> Deserialize<'de> for Graph {
             if connection_id != connection.id() {
                 return Err(D::Error::custom("connection key must match its ID"));
             }
-            graph
-                .validate_connection(
-                    connection.from_node(),
-                    connection.from_port(),
-                    connection.to_node(),
-                    connection.to_port(),
-                    true,
-                )
-                .map_err(D::Error::custom)?;
-            graph.connections.insert(connection_id, connection);
-            graph.connection_order.push(connection_id);
+            graph.add_connection(connection).map_err(D::Error::custom)?;
         }
 
         let ids: std::collections::HashSet<_> = connection_order.iter().collect();

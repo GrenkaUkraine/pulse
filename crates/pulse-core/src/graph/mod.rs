@@ -2,6 +2,7 @@ mod connections;
 mod nodes;
 mod serde;
 mod variables;
+mod wire_routes;
 
 use crate::{
     connection::Connection,

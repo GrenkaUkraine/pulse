@@ -1,5 +1,9 @@
 use super::Graph;
-use crate::{connection::Connection, error::Error};
+use crate::{
+    connection::{Connection, WirePoint},
+    error::Error,
+};
+use std::collections::HashSet;
 use uuid::Uuid;
 
 impl Graph {
@@ -27,15 +31,63 @@ impl Graph {
         to_node: Uuid,
         to_port: &str,
     ) -> Result<Uuid, Error> {
+        self.add_connection(Connection::new_with_id(
+            id, from_node, from_port, to_node, to_port,
+        ))
+    }
+
+    pub fn connect_with_route(
+        &mut self,
+        id: Uuid,
+        from_node: Uuid,
+        from_port: &str,
+        to_node: Uuid,
+        to_port: &str,
+        route: Vec<WirePoint>,
+    ) -> Result<Uuid, Error> {
+        let mut connection = Connection::new_with_id(id, from_node, from_port, to_node, to_port);
+        connection.route = route;
+        self.add_connection(connection)
+    }
+
+    pub(super) fn add_connection(&mut self, connection: Connection) -> Result<Uuid, Error> {
+        let id = connection.id();
         if self.connections.contains_key(&id) {
             return Err(Error::DuplicateId(id.to_string()));
         }
-        self.validate_connection(from_node, from_port, to_node, to_port, true)?;
-        let connection = Connection::new_with_id(id, from_node, from_port, to_node, to_port);
-        let connection_id = connection.id();
-        self.connections.insert(connection_id, connection);
-        self.connection_order.push(connection_id);
-        Ok(connection_id)
+        self.validate_connection(
+            connection.from_node(),
+            connection.from_port(),
+            connection.to_node(),
+            connection.to_port(),
+            true,
+        )?;
+        self.validate_wire_route(&connection)?;
+        self.connections.insert(id, connection);
+        self.connection_order.push(id);
+        Ok(id)
+    }
+
+    fn validate_wire_route(&self, connection: &Connection) -> Result<(), Error> {
+        let mut seen = HashSet::new();
+        let route = connection.route();
+        for (index, point) in route.iter().enumerate() {
+            point.position.validate()?;
+            if !seen.insert(point.id) {
+                return Err(Error::InvalidWireRoute);
+            }
+            for edge in self.connections() {
+                if let Some(other_index) =
+                    edge.route().iter().position(|other| other.id == point.id)
+                    && (edge.from_node() != connection.from_node()
+                        || edge.from_port() != connection.from_port()
+                        || edge.route()[..=other_index] != route[..=index])
+                {
+                    return Err(Error::InvalidWireRoute);
+                }
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn validate_connection(

@@ -13,6 +13,11 @@ import {
 } from "../node-catalog/catalog.store";
 import { canConnectPins } from "./connection-preview";
 import { useGraphStore } from "./graph.store";
+import {
+	hasGraphClipboard,
+	pasteGraphSelection,
+	setGraphSelection,
+} from "./graph-clipboard";
 import type { NodeDefinition, NodePinDefinition } from "./node.types";
 import { resolveNodePins } from "./pin-groups";
 
@@ -253,6 +258,31 @@ export default function NodeCreationMenu({
 						<MagnifyingGlassIcon aria-hidden="true" className="size-3.5" />
 					</TextField.Slot>
 				</TextField.Root>
+				{!request.from && (
+					<div className="mt-ui-2 flex gap-ui-1 border-b border-ui-border pb-ui-2">
+						<button
+							type="button"
+							className="rounded-ui-1 px-ui-2 py-ui-1 text-xs hover:bg-ui-gray-4 disabled:opacity-50"
+							disabled={!hasGraphClipboard()}
+							onClick={() => {
+								void pasteGraphSelection(request.position);
+								onClose();
+							}}
+						>
+							Paste
+						</button>
+						<button
+							type="button"
+							className="rounded-ui-1 px-ui-2 py-ui-1 text-xs hover:bg-ui-gray-4"
+							onClick={() => {
+								setGraphSelection(true);
+								onClose();
+							}}
+						>
+							Select All
+						</button>
+					</div>
+				)}
 				<ScrollArea
 					type="auto"
 					scrollbars="vertical"
