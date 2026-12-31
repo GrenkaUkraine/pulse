@@ -6,8 +6,13 @@ include!(concat!(env!("OUT_DIR"), "/builtins.rs"));
 pub(crate) fn standard_types() -> &'static StandardTypes {
     static TYPES: OnceLock<StandardTypes> = OnceLock::new();
     TYPES.get_or_init(|| {
-        serde_json::from_str(include_str!("../builtins/types.json"))
-            .expect("valid built-in data types")
+        let types: StandardTypes = serde_json::from_str(include_str!("../builtins/types.json"))
+            .expect("valid built-in data types");
+        assert!(
+            types.validate_storage(),
+            "built-in storage types must match Core"
+        );
+        types
     })
 }
 

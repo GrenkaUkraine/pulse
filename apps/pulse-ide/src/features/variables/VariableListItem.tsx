@@ -2,7 +2,11 @@ import { VariableIcon } from "@heroicons/react/24/outline";
 import { ContextMenu } from "@radix-ui/themes";
 import { cn } from "../../shared/lib/cn";
 import { useCatalogStore } from "../node-catalog/catalog.store";
-import type { VariableDefinition, VariableOperation } from "./variable.types";
+import {
+	storageLabels,
+	type VariableDefinition,
+	type VariableOperation,
+} from "./variable.types";
 
 interface VariableListItemProps {
 	variable: VariableDefinition;
@@ -54,6 +58,11 @@ export default function VariableListItem({
 								<span className="text-[10px]" style={{ color: type?.color }}>
 									{type?.title ?? variable.dataType}
 								</span>
+								{variable.storage !== "variable" && (
+									<span className="text-[10px] text-ui-muted">
+										{storageLabels[variable.storage]}
+									</span>
+								)}
 							</div>
 							<span className="break-words text-xs text-ui-muted">
 								Initial value:{" "}
@@ -66,9 +75,11 @@ export default function VariableListItem({
 					<ContextMenu.Item onSelect={() => onAddNode("get")}>
 						Add Getter
 					</ContextMenu.Item>
-					<ContextMenu.Item onSelect={() => onAddNode("set")}>
-						Add Setter
-					</ContextMenu.Item>
+					{variable.storage === "variable" && (
+						<ContextMenu.Item onSelect={() => onAddNode("set")}>
+							Add Setter
+						</ContextMenu.Item>
+					)}
 					<ContextMenu.Separator />
 					<ContextMenu.Item color="red" onSelect={onDelete}>
 						Delete

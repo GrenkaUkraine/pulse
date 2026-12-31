@@ -51,6 +51,7 @@ export type GraphAction =
 			variableId: string;
 			name?: string;
 			dataType?: VariableDefinition["dataType"];
+			storage?: VariableDefinition["storage"];
 			initialValue?: VariableDefinition["initialValue"];
 	  }
 	| { type: "deleteVariable"; variableId: string }

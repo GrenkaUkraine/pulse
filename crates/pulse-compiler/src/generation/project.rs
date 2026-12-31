@@ -7,7 +7,7 @@ use crate::{
     error::Error,
     validation,
 };
-use pulse_core::{graph::Graph, project::PinMode};
+use pulse_core::{graph::Graph, project::PinMode, variable::VariableStorage};
 
 pub fn generate_project_with_registry(
     graph: &Graph,
@@ -42,10 +42,23 @@ pub fn generate_project_with_registry(
             .expect("variables do not support board pins");
         let cpp_type = constant.data_type().cpp();
         let initial = constant.code();
-        source.push_str(&format!(
-            "static {cpp_type} {} = {initial};\n",
-            context.variable_names[&variable.id()]
-        ));
+        let name = &context.variable_names[&variable.id()];
+        let declaration = match variable.storage() {
+            VariableStorage::Variable => format!("static {cpp_type} {name} = {initial};"),
+            VariableStorage::Constant => format!("static const {cpp_type} {name} = {initial};"),
+            VariableStorage::Constexpr => {
+                format!("static constexpr {cpp_type} {name} = {initial};")
+            }
+            VariableStorage::Macro => {
+                if matches!(constant, pulse_codegen::expression::Constant::String(_)) {
+                    format!("#define {name} ({cpp_type}({initial}))")
+                } else {
+                    format!("#define {name} ({initial})")
+                }
+            }
+        };
+        source.push_str(&declaration);
+        source.push('\n');
     }
     if !graph.variables().is_empty() {
         source.push('\n');

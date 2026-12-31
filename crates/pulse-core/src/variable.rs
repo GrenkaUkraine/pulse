@@ -43,6 +43,28 @@ impl VariableType {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VariableStorage {
+    #[default]
+    Variable,
+    Constant,
+    Constexpr,
+    Macro,
+}
+
+impl VariableStorage {
+    pub const ALL: [Self; 4] = [Self::Variable, Self::Constant, Self::Constexpr, Self::Macro];
+
+    pub fn supports(self, data_type: VariableType) -> bool {
+        self != Self::Constexpr || data_type != VariableType::String
+    }
+
+    pub fn allows_set(self) -> bool {
+        self == Self::Variable
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum VariableOperation {
@@ -69,6 +91,7 @@ pub struct Variable {
     data_type: VariableType,
     #[serde(rename = "initialValue")]
     initial_value: Value,
+    storage: VariableStorage,
 }
 
 impl Variable {
@@ -78,6 +101,22 @@ impl Variable {
         data_type: VariableType,
         initial_value: Value,
     ) -> Result<Self, Error> {
+        Self::new_with_storage(
+            id,
+            name,
+            data_type,
+            initial_value,
+            VariableStorage::default(),
+        )
+    }
+
+    pub fn new_with_storage(
+        id: Uuid,
+        name: String,
+        data_type: VariableType,
+        initial_value: Value,
+        storage: VariableStorage,
+    ) -> Result<Self, Error> {
         let valid_name = !name.is_empty()
             && name.bytes().enumerate().all(|(i, c)| {
                 c == b'_' || c.is_ascii_alphabetic() || (i > 0 && c.is_ascii_digit())
@@ -85,6 +124,11 @@ impl Variable {
         if !valid_name {
             return Err(Error::InvalidVariable(
                 "Use letters, digits and underscores; start with a letter or underscore".to_owned(),
+            ));
+        }
+        if !storage.supports(data_type) {
+            return Err(Error::InvalidVariable(
+                "Storage kind does not support this data type".to_owned(),
             ));
         }
         if !initial_value.matches(&data_type.data_type()) {
@@ -101,6 +145,7 @@ impl Variable {
             name,
             data_type,
             initial_value,
+            storage,
         })
     }
     pub fn id(&self) -> Uuid {
@@ -115,11 +160,22 @@ impl Variable {
     pub fn initial_value(&self) -> &Value {
         &self.initial_value
     }
+    pub fn storage(&self) -> VariableStorage {
+        self.storage
+    }
+    pub fn allows_operation(&self, operation: VariableOperation) -> bool {
+        operation == VariableOperation::Get || self.storage.allows_set()
+    }
     pub fn instantiate(
         &self,
         operation: VariableOperation,
         position: NodePosition,
     ) -> Result<Node, Error> {
+        if !self.allows_operation(operation) {
+            return Err(Error::InvalidVariable(
+                "This declaration is read-only".to_owned(),
+            ));
+        }
         let mut node =
             Node::new(operation.type_id(self.data_type), position)?.with_variable(self.id);
         for port in ports(self.data_type, operation) {
@@ -139,11 +195,19 @@ struct VariableData {
     name: String,
     data_type: VariableType,
     initial_value: Value,
+    #[serde(default)]
+    storage: VariableStorage,
 }
 impl TryFrom<VariableData> for Variable {
     type Error = Error;
     fn try_from(data: VariableData) -> Result<Self, Error> {
-        Self::new(data.id, data.name, data.data_type, data.initial_value)
+        Self::new_with_storage(
+            data.id,
+            data.name,
+            data.data_type,
+            data.initial_value,
+            data.storage,
+        )
     }
 }
 

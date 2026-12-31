@@ -1,5 +1,5 @@
 import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
-import { ScrollArea, Select, TextField } from "@radix-ui/themes";
+import { ScrollArea, Select, Text, TextField } from "@radix-ui/themes";
 import { useState } from "react";
 import PanelContainer from "../../shared/ui/PanelContainer";
 import { useGraphStore } from "../graph-editor/graph.store";
@@ -8,7 +8,7 @@ import PropertyRow from "../graph-editor/Inspector/shared/PropertyRow";
 import NodePinControl from "../graph-editor/NodePinControl";
 import { useCatalogStore } from "../node-catalog/catalog.store";
 import VariableNameInput from "./VariableNameInput";
-import type { VariableDefinition } from "./variable.types";
+import { storageLabels, type VariableDefinition } from "./variable.types";
 
 const variableTypes = ["boolean", "int", "float", "string"] as const;
 
@@ -18,15 +18,25 @@ export default function VariableInspector({
 	variable: VariableDefinition;
 }) {
 	const dataTypes = useCatalogStore((state) => state.dataTypes);
+	const supportedStorage = dataTypes?.[variable.dataType].supportedStorage;
+	const hasSetter = useGraphStore((state) =>
+		state.nodes.some(
+			(node) =>
+				node.data.variableId === variable.id &&
+				node.data.typeId.startsWith("variable.set."),
+		),
+	);
 	const mutate = useGraphStore((state) => state.mutate);
 	const [query, setQuery] = useState("");
 	const search = query.trim().toLowerCase();
 	const showName = "name".includes(search);
 	const showType = "type".includes(search);
+	const showStorage = "storage".includes(search);
 	const showValue = "initial value".includes(search);
 	function update(patch: {
 		name?: string;
 		dataType?: VariableDefinition["dataType"];
+		storage?: VariableDefinition["storage"];
 		initialValue?: VariableDefinition["initialValue"];
 	}) {
 		return mutate({
@@ -37,7 +47,21 @@ export default function VariableInspector({
 	}
 	function changeType(dataType: string) {
 		const type = variableTypes.find((type) => type === dataType);
-		if (type && type !== variable.dataType) void update({ dataType: type });
+		if (
+			type &&
+			type !== variable.dataType &&
+			dataTypes?.[type].supportedStorage.includes(variable.storage)
+		)
+			void update({ dataType: type });
+	}
+	function changeStorage(value: string) {
+		const storage = supportedStorage?.find((storage) => storage === value);
+		if (
+			storage &&
+			storage !== variable.storage &&
+			(!hasSetter || storage === "variable")
+		)
+			void update({ storage });
 	}
 	return (
 		<PanelContainer title="Variable" className="min-h-0">
@@ -53,7 +77,7 @@ export default function VariableInspector({
 				</TextField.Slot>
 			</TextField.Root>
 			<ScrollArea type="auto" scrollbars="vertical" className="min-h-0 flex-1">
-				{(showName || showType) && (
+				{(showName || showType || showStorage) && (
 					<InspectorSection
 						title="General"
 						defaultOpen
@@ -80,13 +104,53 @@ export default function VariableInspector({
 									/>
 									<Select.Content>
 										{variableTypes.map((type) => (
-											<Select.Item key={type} value={type}>
+											<Select.Item
+												key={type}
+												value={type}
+												disabled={
+													!dataTypes?.[type].supportedStorage.includes(
+														variable.storage,
+													)
+												}
+											>
 												{dataTypes?.[type].title ?? type}
 											</Select.Item>
 										))}
 									</Select.Content>
 								</Select.Root>
 							</PropertyRow>
+						)}
+						{showStorage && (
+							<>
+								<PropertyRow title="Storage">
+									<Select.Root
+										size="1"
+										value={variable.storage}
+										onValueChange={changeStorage}
+									>
+										<Select.Trigger
+											aria-label="Variable storage"
+											className="w-full"
+										/>
+										<Select.Content>
+											{supportedStorage?.map((storage) => (
+												<Select.Item
+													key={storage}
+													value={storage}
+													disabled={hasSetter && storage !== "variable"}
+												>
+													{storageLabels[storage]}
+												</Select.Item>
+											))}
+										</Select.Content>
+									</Select.Root>
+								</PropertyRow>
+								{hasSetter && (
+									<Text as="p" size="1" className="text-ui-muted">
+										Remove Setter nodes to use read-only storage.
+									</Text>
+								)}
+							</>
 						)}
 					</InspectorSection>
 				)}

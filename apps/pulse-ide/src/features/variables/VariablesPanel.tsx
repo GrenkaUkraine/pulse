@@ -1,12 +1,18 @@
 import { MagnifyingGlassIcon, PlusIcon } from "@heroicons/react/24/outline";
-import { ScrollArea, Text, TextField } from "@radix-ui/themes";
+import { DropdownMenu, ScrollArea, Text, TextField } from "@radix-ui/themes";
 import { useReactFlow, useStoreApi } from "@xyflow/react";
 import { useState } from "react";
 import PanelContainer from "../../shared/ui/PanelContainer";
 import { ToolbarButton } from "../../shared/ui/ToolbarButton";
 import { useGraphStore } from "../graph-editor/graph.store";
+import { useCatalogStore } from "../node-catalog/catalog.store";
 import VariableListItem from "./VariableListItem";
-import type { VariableDefinition, VariableOperation } from "./variable.types";
+import {
+	storageLabels,
+	type VariableDefinition,
+	type VariableOperation,
+	type VariableStorage,
+} from "./variable.types";
 
 interface VariablesPanelProps {
 	variables: VariableDefinition[];
@@ -17,6 +23,9 @@ export default function VariablesPanel({
 	variables,
 	onSelect,
 }: VariablesPanelProps) {
+	const supportedStorage = useCatalogStore(
+		(state) => state.dataTypes?.int.supportedStorage,
+	);
 	const selectedId = useGraphStore((state) => state.selectedVariableId);
 	const select = useGraphStore((state) => state.selectVariable);
 	const mutate = useGraphStore((state) => state.mutate);
@@ -29,7 +38,7 @@ export default function VariablesPanel({
 		select(id);
 		onSelect();
 	}
-	async function createVariable() {
+	async function createVariable(storage: VariableStorage) {
 		const existing = useGraphStore.getState().variables;
 		let name = "newVariable";
 		let index = 2;
@@ -39,6 +48,7 @@ export default function VariablesPanel({
 			id: crypto.randomUUID(),
 			name,
 			dataType: "int",
+			storage,
 			initialValue: { int: "0" },
 		};
 		if (await mutate({ type: "createVariable", variable })) {
@@ -85,14 +95,28 @@ export default function VariablesPanel({
 				<Text size="2" weight="bold">
 					Variables
 				</Text>
-				<ToolbarButton
-					icon={PlusIcon}
-					size="1"
-					aria-label="Create variable"
-					title="Create variable"
-					disabled={!ready || pending}
-					onClick={() => void createVariable()}
-				/>
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger
+						disabled={!ready || pending || !supportedStorage?.length}
+					>
+						<ToolbarButton
+							icon={PlusIcon}
+							size="1"
+							aria-label="Create variable"
+							title="Create variable"
+						/>
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content size="1" align="end">
+						{supportedStorage?.map((storage) => (
+							<DropdownMenu.Item
+								key={storage}
+								onSelect={() => void createVariable(storage)}
+							>
+								{storageLabels[storage]}
+							</DropdownMenu.Item>
+						))}
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
 			</div>
 
 			<TextField.Root

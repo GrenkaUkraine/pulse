@@ -2,6 +2,7 @@ use crate::{builtins, definition::NodeDefinition};
 use pulse_core::{
     error::Error,
     node::{Node, NodePosition},
+    variable::{VariableStorage, VariableType},
 };
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -33,10 +34,11 @@ impl std::error::Error for CatalogError {
 }
 
 #[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DataTypeMetadata {
     title: String,
     color: String,
+    supported_storage: Vec<VariableStorage>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -47,6 +49,28 @@ pub struct StandardTypes {
     float: DataTypeMetadata,
     string: DataTypeMetadata,
     pin: DataTypeMetadata,
+}
+
+impl StandardTypes {
+    pub(crate) fn validate_storage(&self) -> bool {
+        [
+            (&self.boolean, VariableType::Boolean),
+            (&self.int, VariableType::Int),
+            (&self.float, VariableType::Float),
+            (&self.string, VariableType::String),
+        ]
+        .into_iter()
+        .all(|(metadata, data_type)| {
+            let supported = VariableStorage::ALL
+                .into_iter()
+                .filter(|storage| storage.supports(data_type));
+            let declared = &metadata.supported_storage;
+            declared.len() == supported.clone().count()
+                && supported
+                    .into_iter()
+                    .all(|storage| declared.contains(&storage))
+        }) && self.pin.supported_storage.is_empty()
+    }
 }
 
 pub fn standard_types() -> &'static StandardTypes {

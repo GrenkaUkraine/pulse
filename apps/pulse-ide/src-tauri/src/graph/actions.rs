@@ -5,7 +5,7 @@ use pulse_core::{
     node::NodePosition,
     port::PortDirection,
     project::PinMode,
-    variable::{Variable, VariableOperation, VariableType},
+    variable::{Variable, VariableOperation, VariableStorage, VariableType},
 };
 use pulse_nodes::catalog;
 use serde::Deserialize;
@@ -49,6 +49,7 @@ pub(crate) enum GraphAction {
         variable_id: Uuid,
         name: Option<String>,
         data_type: Option<VariableType>,
+        storage: Option<VariableStorage>,
         initial_value: Option<IpcValue>,
     },
     DeleteVariable {
@@ -165,6 +166,7 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
             variable_id,
             name,
             data_type,
+            storage,
             initial_value,
         } => {
             let old = graph
@@ -178,11 +180,12 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
                     data_type.default_value()
                 }
             });
-            let variable = Variable::new(
+            let variable = Variable::new_with_storage(
                 variable_id,
                 name.unwrap_or_else(|| old.name().to_owned()),
                 data_type,
                 value,
+                storage.unwrap_or(old.storage()),
             )
             .map_err(|error| error.to_string())?;
             graph

@@ -48,6 +48,17 @@ impl Graph {
                 "A variable with this name already exists".to_owned(),
             ));
         }
+        if !variable.storage().allows_set()
+            && self.nodes.values().any(|node| {
+                node.variable_id() == Some(variable.id())
+                    && parse_type(node.node_type())
+                        .is_some_and(|(operation, _)| !variable.allows_operation(operation))
+            })
+        {
+            return Err(Error::InvalidVariable(
+                "Remove Setter nodes before changing to read-only storage".to_owned(),
+            ));
+        }
         let changed_type = self.variables[index].data_type() != variable.data_type();
         if changed_type {
             let ids: Vec<_> = self
@@ -112,7 +123,8 @@ impl Graph {
             (Some((operation, data_type)), Some(id)) => {
                 let variable = self.variable(id).ok_or(Error::VariableNotFound(id))?;
                 let expected = crate::variable::ports(data_type, operation);
-                if variable.data_type() != data_type
+                if !variable.allows_operation(operation)
+                    || variable.data_type() != data_type
                     || node.port_count() != expected.len()
                     || expected
                         .iter()

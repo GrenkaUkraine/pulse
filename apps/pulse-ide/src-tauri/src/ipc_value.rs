@@ -1,7 +1,7 @@
 use pulse_core::{
     error::Error,
     value::Value,
-    variable::{Variable, VariableType},
+    variable::{Variable, VariableStorage, VariableType},
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -66,6 +66,7 @@ pub(crate) struct IpcVariable {
     name: String,
     data_type: VariableType,
     initial_value: IpcValue,
+    storage: VariableStorage,
 }
 
 impl From<&Variable> for IpcVariable {
@@ -75,6 +76,7 @@ impl From<&Variable> for IpcVariable {
             name: variable.name().to_owned(),
             data_type: variable.data_type(),
             initial_value: variable.initial_value().clone().into(),
+            storage: variable.storage(),
         }
     }
 }
@@ -83,11 +85,12 @@ impl TryFrom<IpcVariable> for Variable {
     type Error = Error;
 
     fn try_from(value: IpcVariable) -> Result<Self, Error> {
-        Self::new(
+        Self::new_with_storage(
             value.id,
             value.name,
             value.data_type,
             value.initial_value.into(),
+            value.storage,
         )
     }
 }

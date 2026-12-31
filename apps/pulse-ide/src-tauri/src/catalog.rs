@@ -161,10 +161,10 @@ pub(crate) fn variable_definitions(graph: &pulse_core::graph::Graph) -> Vec<Cata
         .variables()
         .iter()
         .flat_map(|variable| {
-            [
-                VariableOperation::Get.type_id(variable.data_type()),
-                VariableOperation::Set.type_id(variable.data_type()),
-            ]
+            [VariableOperation::Get, VariableOperation::Set]
+                .into_iter()
+                .filter(|operation| variable.allows_operation(*operation))
+                .map(|operation| operation.type_id(variable.data_type()))
         })
         .collect();
     ids.sort();
