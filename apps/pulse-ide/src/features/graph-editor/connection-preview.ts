@@ -14,6 +14,19 @@ function getPinLimit(pin: NodePinDefinition): number {
 	return Number.isSafeInteger(limit) && limit >= 0 ? limit : 0;
 }
 
+export function canConnectPins(
+	source: NodePinDefinition,
+	target: NodePinDefinition,
+) {
+	return (
+		source.direction === "output" &&
+		target.direction === "input" &&
+		source.dataType === target.dataType &&
+		getPinLimit(source) > 0 &&
+		getPinLimit(target) > 0
+	);
+}
+
 export function getConnectionLimits(
 	connection: Pick<Edge, "source" | "sourceHandle" | "target" | "targetHandle">,
 	nodes: PulseNodeType[],
@@ -25,16 +38,8 @@ export function getConnectionLimits(
 	const target = nodes
 		.find((node) => node.id === connection.target)
 		?.data.pins.find((pin) => pin.id === connection.targetHandle);
-	if (
-		source?.direction !== "output" ||
-		target?.direction !== "input" ||
-		source.dataType !== target.dataType
-	)
-		return undefined;
-	const sourceLimit = getPinLimit(source);
-	const targetLimit = getPinLimit(target);
-	if (sourceLimit === 0 || targetLimit === 0) return undefined;
-	return { sourceLimit, targetLimit };
+	if (!source || !target || !canConnectPins(source, target)) return undefined;
+	return { sourceLimit: getPinLimit(source), targetLimit: getPinLimit(target) };
 }
 
 export function previewConnection(

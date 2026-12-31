@@ -4,7 +4,11 @@ import {
 	type Connection,
 	type Edge,
 	type NodeTypes,
+	type OnConnectEnd,
 	ReactFlow,
+	useReactFlow,
+	ViewportPortal,
+	type XYPosition,
 } from "@xyflow/react";
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "../../shared/lib/cn";
@@ -13,7 +17,10 @@ import { getConnectionLimits } from "./connection-preview";
 import GraphControls from "./GraphControls";
 import GraphMiniMap from "./GraphMiniMap";
 import { useGraphStore } from "./graph.store";
-import PulseConnectionLine from "./PulseConnectionLine";
+import NodeCreationMenu, { type NodeCreationRequest } from "./NodeCreationMenu";
+import PulseConnectionLine, {
+	PulseConnectionPath,
+} from "./PulseConnectionLine";
 import PulseEdge from "./PulseEdge";
 import PulseNode from "./PulseNode";
 import { useWireCutting } from "./useWireCutting";
@@ -24,6 +31,8 @@ const defaultEdgeOptions = { type: "pulse" };
 
 export default function GraphEditor() {
 	const [miniMapOpen, setMiniMapOpen] = useState(true);
+	const [creation, setCreation] = useState<NodeCreationRequest | null>(null);
+	const { screenToFlowPosition } = useReactFlow();
 	const { cutting, handlers } = useWireCutting();
 	const graphId = useGraphStore((state) => state.graphId);
 	const nodes = useGraphStore((state) => state.nodes);
@@ -33,6 +42,8 @@ export default function GraphEditor() {
 	const loadGraph = useGraphStore((state) => state.loadGraph);
 	const mutate = useGraphStore((state) => state.mutate);
 	const status = useGraphStore((state) => state.status);
+	const activeCreation =
+		creation?.graphId === graphId && status === "ready" ? creation : null;
 
 	useEffect(() => {
 		void loadGraph();
@@ -58,6 +69,50 @@ export default function GraphEditor() {
 		[mutate],
 	);
 
+	function openCreation(
+		client: XYPosition,
+		from?: NodeCreationRequest["from"],
+		wire?: NodeCreationRequest["wire"],
+	) {
+		const state = useGraphStore.getState();
+		if (!state.graphId || state.status !== "ready" || state.transitioning)
+			return;
+		setCreation({
+			graphId: state.graphId,
+			client,
+			position: screenToFlowPosition(client),
+			from,
+			wire,
+		});
+	}
+
+	const onConnectEnd: OnConnectEnd = (event, connection) => {
+		if (
+			connection.isValid ||
+			connection.toHandle ||
+			!connection.fromHandle?.id ||
+			!connection.from
+		)
+			return;
+		const pointer = "changedTouches" in event ? event.changedTouches[0] : event;
+		if (!pointer || event.type === "touchcancel") return;
+		const { clientX, clientY } = pointer;
+		if (
+			!document
+				.elementFromPoint(clientX, clientY)
+				?.classList.contains("react-flow__pane")
+		)
+			return;
+		openCreation(
+			{ x: clientX, y: clientY },
+			{
+				nodeId: connection.fromHandle.nodeId,
+				portId: connection.fromHandle.id,
+			},
+			{ start: connection.from, fromType: connection.fromHandle.type },
+		);
+	};
+
 	return (
 		<PanelContainer
 			hasPadding={false}
@@ -82,6 +137,11 @@ export default function GraphEditor() {
 					defaultEdgeOptions={defaultEdgeOptions}
 					connectionLineComponent={PulseConnectionLine}
 					onConnect={onConnect}
+					onConnectEnd={onConnectEnd}
+					onPaneContextMenu={(event) => {
+						event.preventDefault();
+						openCreation({ x: event.clientX, y: event.clientY });
+					}}
 					isValidConnection={canConnect}
 					onNodesChange={onNodesChange}
 					onEdgesChange={onEdgesChange}
@@ -115,8 +175,35 @@ export default function GraphEditor() {
 						onToggle={() => setMiniMapOpen((open) => !open)}
 					/>
 					<GraphControls />
+					{activeCreation?.wire && (
+						<ViewportPortal>
+							<svg
+								aria-hidden="true"
+								className="pulse-pending-connection pointer-events-none absolute left-0 top-0 overflow-visible"
+								width={1}
+								height={1}
+							>
+								<PulseConnectionPath
+									from={activeCreation.wire.start}
+									to={activeCreation.position}
+									fromType={activeCreation.wire.fromType}
+								/>
+							</svg>
+						</ViewportPortal>
+					)}
 				</ReactFlow>
 			</div>
+			{activeCreation && (
+				<NodeCreationMenu
+					key={`${activeCreation.client.x}:${activeCreation.client.y}:${activeCreation.from?.nodeId ?? ""}:${activeCreation.from?.portId ?? ""}`}
+					request={activeCreation}
+					onClose={() =>
+						setCreation((current) =>
+							current === activeCreation ? null : current,
+						)
+					}
+				/>
+			)}
 		</PanelContainer>
 	);
 }

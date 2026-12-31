@@ -2,8 +2,13 @@ import { create } from "zustand";
 import type { NodeDefinition } from "../graph-editor/node.types";
 import { getNodeCatalog } from "./catalog.api";
 
+export const recentNodeLimit = 3;
+const recentHistoryLimit = 12;
+
 interface CatalogState {
 	definitions: NodeDefinition[];
+	recentNodeIds: string[];
+	rememberNode: (typeId: string) => void;
 	status: "idle" | "loading" | "ready" | "error";
 	error: string | null;
 	loadCatalog: (reload?: boolean) => Promise<void>;
@@ -13,6 +18,15 @@ let loading: Promise<void> | undefined;
 
 export const useCatalogStore = create<CatalogState>((set, get) => ({
 	definitions: [],
+	recentNodeIds: [],
+	rememberNode(typeId) {
+		set(({ recentNodeIds }) => ({
+			recentNodeIds: [
+				typeId,
+				...recentNodeIds.filter((id) => id !== typeId),
+			].slice(0, recentHistoryLimit),
+		}));
+	},
 	status: "idle",
 	error: null,
 	loadCatalog(reload = false) {

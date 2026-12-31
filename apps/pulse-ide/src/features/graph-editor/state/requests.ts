@@ -1,4 +1,5 @@
 import type { Edge } from "@xyflow/react";
+import { useCatalogStore } from "../../node-catalog/catalog.store";
 import { previewConnection } from "../connection-preview";
 import { applyGraphAction, getGraph } from "../graph.api";
 import type {
@@ -132,6 +133,8 @@ export function createGraphRequests(
 					session.pendingConnections.delete(sequence);
 					clearPendingMoves();
 					applySnapshot(snapshot);
+					if (action.type === "createNode")
+						useCatalogStore.getState().rememberNode(action.typeId);
 
 					return true;
 				} catch (reason) {

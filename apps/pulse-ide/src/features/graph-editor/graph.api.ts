@@ -55,7 +55,12 @@ export type GraphAction =
 	| { type: "setEnabled"; nodeId: string; enabled: boolean }
 	| { type: "undo" }
 	| { type: "redo" }
-	| { type: "createNode"; typeId: string; position: NodeInstance["position"] }
+	| {
+			type: "createNode";
+			typeId: string;
+			position: NodeInstance["position"];
+			connection?: { nodeId: string; portId: string; newPortId: string };
+	  }
 	| { type: "moveNodes"; nodes: Pick<NodeInstance, "id" | "position">[] }
 	| { type: "setValue"; nodeId: string; portId: string; value: PinValue }
 	| { type: "deleteElements"; nodeIds: string[]; edgeIds: string[] }

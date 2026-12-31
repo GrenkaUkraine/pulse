@@ -2,6 +2,7 @@ use super::pin_groups::edit_group_pin;
 use pulse_core::{
     graph::Graph,
     node::NodePosition,
+    port::PortDirection,
     project::PinMode,
     value::Value,
     variable::{Variable, VariableOperation, VariableType},
@@ -14,6 +15,14 @@ use uuid::Uuid;
 pub(crate) struct NodeMove {
     id: Uuid,
     position: NodePosition,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NewNodeConnection {
+    node_id: Uuid,
+    port_id: String,
+    new_port_id: String,
 }
 
 #[derive(Deserialize)]
@@ -76,6 +85,7 @@ pub(crate) enum GraphAction {
     CreateNode {
         type_id: String,
         position: NodePosition,
+        connection: Option<NewNodeConnection>,
     },
     MoveNodes {
         nodes: Vec<NodeMove>,
@@ -198,10 +208,18 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
             .set_pin_mode(&pin, mode)
             .map_err(|error| error.to_string())?,
         GraphAction::Undo | GraphAction::Redo => return Err("Invalid graph edit".to_owned()),
-        GraphAction::CreateNode { type_id, position } => {
+        GraphAction::CreateNode {
+            type_id,
+            position,
+            connection,
+        } => {
             position.validate().map_err(|error| error.to_string())?;
             let node = catalog::create(&type_id, position).map_err(|error| error.to_string())?;
+            let new_node_id = node.id();
             graph.add_node(node).map_err(|error| error.to_string())?;
+            if let Some(connection) = connection {
+                connect_new_node(graph, new_node_id, &connection)?;
+            }
         }
         GraphAction::MoveNodes { nodes } => {
             for movement in &nodes {
@@ -250,5 +268,36 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
             graph.disconnect(edge_id);
         }
     }
+    Ok(())
+}
+
+fn connect_new_node(
+    graph: &mut Graph,
+    new_node_id: Uuid,
+    connection: &NewNodeConnection,
+) -> Result<(), String> {
+    let existing = graph
+        .get_node(connection.node_id)
+        .ok_or_else(|| format!("Node {} does not exist", connection.node_id))?;
+    let pin = existing
+        .get_port(&connection.port_id)
+        .ok_or_else(|| format!("Port {} does not exist", connection.port_id))?;
+    let (source, source_port, target, target_port) = match pin.direction() {
+        PortDirection::Output => (
+            connection.node_id,
+            &connection.port_id,
+            new_node_id,
+            &connection.new_port_id,
+        ),
+        PortDirection::Input => (
+            new_node_id,
+            &connection.new_port_id,
+            connection.node_id,
+            &connection.port_id,
+        ),
+    };
+    graph
+        .connect_or_replace(source, source_port, target, target_port)
+        .map_err(|error| error.to_string())?;
     Ok(())
 }
