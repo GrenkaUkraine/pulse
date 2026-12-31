@@ -1,7 +1,7 @@
 use pulse_core::{
     board::BoardDefinition,
     connection::{Connection, WirePoint},
-    graph::Graph,
+    graph::{Graph, RoutineSignature},
     node::{Node, NodePosition},
     value::Value,
 };
@@ -37,11 +37,15 @@ pub(crate) struct GraphConnection {
 }
 
 impl<V: Into<Value>> NodeInstance<V> {
-    pub(crate) fn into_node(self, board: &BoardDefinition) -> Result<Node, String> {
+    pub(crate) fn into_node(
+        self,
+        board: &BoardDefinition,
+        signatures: &[RoutineSignature],
+    ) -> Result<Node, String> {
         self.position
             .validate()
             .map_err(|error| error.to_string())?;
-        let definition = pulse_nodes::catalog::find(&self.type_id)
+        let definition = pulse_nodes::routines::resolve(signatures, &self.type_id)
             .ok_or_else(|| format!("Unknown node type: {}", self.type_id))?;
         if definition
             .requirements

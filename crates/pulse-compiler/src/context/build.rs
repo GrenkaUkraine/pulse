@@ -18,6 +18,7 @@ impl<'a> Context<'a> {
             connections,
             setup_flow,
             loop_flow,
+            retain_expressions,
         } = analysis;
         if board.target.backend != "arduino" {
             return Err(Error::UnsupportedBackend(board.target.backend.clone()));
@@ -81,7 +82,9 @@ impl<'a> Context<'a> {
                 kind: PortKind::Data,
             });
         }
-        crate::liveness::prune(&mut lowered, &inputs, &order);
+        if !retain_expressions {
+            crate::liveness::prune(&mut lowered, &inputs, &order);
+        }
         order.retain(|id| lowered.contains_key(id));
         let persistent = crate::storage::persistent_outputs(
             setup_flow.iter().chain(&loop_flow),

@@ -2,7 +2,10 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { useEffect, useState } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import GraphEditor from "../features/graph-editor/GraphEditor";
-import { useGraphStore } from "../features/graph-editor/graph.store";
+import {
+	selectActiveRoutine,
+	useGraphStore,
+} from "../features/graph-editor/graph.store";
 import Inspector from "../features/graph-editor/Inspector/Inspector";
 import NodePalette from "../features/node-catalog/NodePalette";
 import OutputPanel from "../features/output/OutputPanel";
@@ -37,21 +40,28 @@ export default function WorkbenchLayout({
 	outputOpen,
 }: WorkbenchLayoutProps) {
 	const graphId = useGraphStore((state) => state.graphId);
+	const openRoutine = useGraphStore((state) => state.openRoutine);
+	const active = useGraphStore(selectActiveRoutine);
 	const [showGenerated, setShowGenerated] = useState(false);
 	const [selectedFile, setSelectedFile] = useState<{
 		graphId: string;
+		routineId: string | undefined;
 		path: string;
 	} | null>(null);
 	const activePath =
-		showGenerated && selectedFile?.graphId === graphId
+		showGenerated &&
+		selectedFile?.graphId === graphId &&
+		selectedFile?.routineId === active?.id
 			? selectedFile.path
 			: null;
 	const preview = useGeneratedFiles(
 		showGenerated && (leftPanel === "project" || activePath !== null),
 	);
 	useEffect(() => {
-		setSelectedFile((file) => (file?.graphId === graphId ? file : null));
-	}, [graphId]);
+		setSelectedFile((file) =>
+			file?.graphId === graphId && file?.routineId === active?.id ? file : null,
+		);
+	}, [active?.id, graphId]);
 
 	return (
 		<ReactFlowProvider>
@@ -77,9 +87,17 @@ export default function WorkbenchLayout({
 											}}
 											preview={preview}
 											activePath={activePath}
-											onOpenGraph={() => setSelectedFile(null)}
+											onOpenGraph={(id) => {
+												setSelectedFile(null);
+												void openRoutine(id);
+											}}
 											onOpenFile={(path) => {
-												if (graphId) setSelectedFile({ graphId, path });
+												if (graphId)
+													setSelectedFile({
+														graphId,
+														routineId: active?.id,
+														path,
+													});
 											}}
 										/>
 									) : (
@@ -96,9 +114,20 @@ export default function WorkbenchLayout({
 							<div className="relative h-full">
 								<div
 									inert={activePath !== null}
-									className={cn("h-full", activePath !== null && "invisible")}
+									className={cn(
+										"flex h-full min-h-0 flex-col",
+										activePath !== null && "invisible",
+									)}
 								>
-									<GraphEditor />
+									{active && (
+										<div className="shrink-0 truncate px-ui-2 pb-ui-2 text-xs text-ui-muted">
+											{active.section === "events" ? "Events" : "Functions"} /{" "}
+											{active.name}
+										</div>
+									)}
+									<div className="min-h-0 flex-1">
+										<GraphEditor />
+									</div>
 								</div>
 								{activePath !== null && (
 									<div className="absolute inset-0">

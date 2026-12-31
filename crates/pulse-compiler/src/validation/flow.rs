@@ -30,6 +30,7 @@ pub(super) fn find_entry(
             node_type: match target {
                 EntryTarget::Setup => "setup",
                 EntryTarget::Loop => "loop",
+                EntryTarget::Event => "event",
             }
             .to_owned(),
             node_ids: ids,

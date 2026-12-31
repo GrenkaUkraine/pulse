@@ -7,12 +7,19 @@ import {
 	PlusIcon,
 } from "@heroicons/react/24/outline";
 import { DropdownMenu, ScrollArea, Text } from "@radix-ui/themes";
+import { invoke } from "@tauri-apps/api/core";
+import { message } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { cn } from "../../shared/lib/cn";
 import PanelContainer from "../../shared/ui/PanelContainer";
 import { ToolbarButton } from "../../shared/ui/ToolbarButton";
-import { useGraphStore } from "../graph-editor/graph.store";
-import type { ProjectFolder } from "../project/project.types";
+import type { RoutineSignature } from "../graph-editor/graph.api";
+import { flushGraphChanges, useGraphStore } from "../graph-editor/graph.store";
+import { commitActiveInput } from "../project/project.inputs";
+import type {
+	ProjectFolder,
+	ProjectFolderSection,
+} from "../project/project.types";
 import {
 	type GeneratedEntry,
 	type GeneratedPreview,
@@ -23,7 +30,9 @@ import ProjectFolders, {
 	type FolderEdit,
 	folderSectionLabels,
 	folderSections,
+	routineLabels,
 } from "./ProjectFolders";
+import RoutineDialog from "./RoutineDialog";
 
 const noFolders: readonly ProjectFolder[] = [];
 
@@ -35,7 +44,7 @@ interface ProjectExplorerProps {
 	onShowGenerated: (show: boolean) => void;
 	preview: GeneratedPreview;
 	activePath: string | null;
-	onOpenGraph: () => void;
+	onOpenGraph: (id: string | null) => void;
 	onOpenFile: (path: string) => void;
 }
 
@@ -48,6 +57,46 @@ export default function ProjectExplorer({
 	onOpenFile,
 }: ProjectExplorerProps) {
 	const graphId = useGraphStore((state) => state.graphId);
+	const activeRoutine = useGraphStore((state) => state.activeRoutine);
+	const routines = useGraphStore((state) => state.routines);
+	const [routineEdit, setRoutineEdit] = useState<{
+		graphId: string;
+		routine: RoutineSignature;
+	} | null>(null);
+	async function openCreationWindow(
+		kind: "routine" | "folder",
+		section: ProjectFolderSection,
+		folderId: string | null,
+	) {
+		if (
+			!graphId ||
+			!editable ||
+			!(await commitActiveInput()) ||
+			!(await flushGraphChanges())
+		)
+			return;
+		const state = useGraphStore.getState();
+		if (
+			state.graphId !== graphId ||
+			state.openingProject ||
+			state.transitioning ||
+			state.saving
+		)
+			return;
+		try {
+			await invoke("open_project_item_window", {
+				graphId,
+				kind,
+				section,
+				folderId,
+			});
+		} catch (error) {
+			await message(String(error), {
+				title: "Cannot open creation window",
+				kind: "error",
+			}).catch(console.error);
+		}
+	}
 	const folders = useGraphStore((state) => state.project?.folders ?? noFolders);
 	const editable = useGraphStore(
 		(state) =>
@@ -81,7 +130,17 @@ export default function ProjectExplorer({
 								<DropdownMenu.Item
 									key={section}
 									onSelect={() =>
-										editFolder({ kind: "create", section, parentId: null })
+										void openCreationWindow("routine", section, null)
+									}
+								>
+									New {routineLabels[section]}…
+								</DropdownMenu.Item>
+							))}
+							{folderSections.map((section) => (
+								<DropdownMenu.Item
+									key={section}
+									onSelect={() =>
+										void openCreationWindow("folder", section, null)
 									}
 								>
 									New Folder in {folderSectionLabels[section]}…
@@ -113,9 +172,14 @@ export default function ProjectExplorer({
 				<nav aria-label="Project contents">
 					<button
 						type="button"
-						aria-current={activePath === null ? "page" : undefined}
-						className={cn(rowClass, activePath === null && "bg-ui-accent-3")}
-						onClick={onOpenGraph}
+						aria-current={
+							activePath === null && activeRoutine === null ? "page" : undefined
+						}
+						className={cn(
+							rowClass,
+							activePath === null && activeRoutine === null && "bg-ui-accent-3",
+						)}
+						onClick={() => onOpenGraph(null)}
 					>
 						<CircleStackIcon
 							aria-hidden="true"
@@ -126,7 +190,20 @@ export default function ProjectExplorer({
 					<ProjectFolders
 						folders={folders}
 						onEdit={editFolder}
+						onCreateFolder={(section, folderId) =>
+							void openCreationWindow("folder", section, folderId)
+						}
 						disabled={!editable}
+						routines={{
+							routines,
+							activeId: activePath === null ? activeRoutine : null,
+							onOpen: onOpenGraph,
+							onCreate: (section, folderId) =>
+								void openCreationWindow("routine", section, folderId),
+							onEdit: (routine) => {
+								if (graphId) setRoutineEdit({ graphId, routine });
+							},
+						}}
 					/>
 					{showGenerated && (
 						<details open className="group/generated mt-ui-1">
@@ -162,6 +239,14 @@ export default function ProjectExplorer({
 					)}
 				</nav>
 			</ScrollArea>
+			{routineEdit?.graphId === graphId && (
+				<RoutineDialog
+					routine={routineEdit.routine}
+					graphId={routineEdit.graphId}
+					folders={folders}
+					onClose={() => setRoutineEdit(null)}
+				/>
+			)}
 			{folderEdit?.graphId === graphId && (
 				<ProjectFolderDialog
 					edit={folderEdit.edit}

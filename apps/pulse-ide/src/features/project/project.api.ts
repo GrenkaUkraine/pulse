@@ -39,7 +39,7 @@ export function closeMainWindow(): Promise<void> {
 	return invoke("close_main_window");
 }
 
-export type ProjectEvent = "opened" | "closeRequested";
+export type ProjectEvent = "opened" | "contentsChanged" | "closeRequested";
 
 export function watchProjectEvents(onEvent: (event: ProjectEvent) => void) {
 	return subscribeChannel<ProjectEvent, void>(

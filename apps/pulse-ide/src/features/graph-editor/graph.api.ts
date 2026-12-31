@@ -5,6 +5,7 @@ import type { PinType } from "../node-catalog/catalog.api";
 import type {
 	PinMode,
 	ProjectFolder,
+	ProjectFolderSection,
 	ProjectSettings,
 } from "../project/project.types";
 import type {
@@ -37,9 +38,29 @@ export interface GraphComment {
 	height: number;
 }
 
+export type RoutineDataType = VariableDefinition["dataType"];
+
+export interface RoutineParameter {
+	id: string;
+	name: string;
+	dataType: RoutineDataType;
+}
+
+export interface RoutineSignature {
+	id: string;
+	name: string;
+	folderId: string | null;
+	parameters: RoutineParameter[];
+	section: ProjectFolderSection;
+	returnType: RoutineDataType | null;
+}
+
 export interface GraphSnapshot {
 	id: string;
 	projectPath: string | null;
+	activeRoutine: string | null;
+	routines: RoutineSignature[];
+	routineNodeDefinitions: NodeDefinition[];
 	project: ProjectSettings;
 	variables: VariableDefinition[];
 	variableNodeDefinitions: NodeDefinition[];
@@ -84,6 +105,7 @@ export type GraphAction =
 	| { type: "rebindVariableNode"; nodeId: string; variableId: string }
 	| { type: "setSerialBaudRate"; baudRate: number | null }
 	| { type: "setPinName"; pin: string; name: string }
+	| { type: "updateRoutine"; signature: RoutineSignature }
 	| { type: "addProjectFolder"; folder: ProjectFolder }
 	| { type: "renameProjectFolder"; id: string; name: string }
 	| { type: "moveProjectFolder"; id: string; parentId: string | null }
@@ -137,4 +159,11 @@ export function getGraph(): Promise<GraphSnapshot> {
 
 export function applyGraphAction(action: GraphAction): Promise<GraphSnapshot> {
 	return invoke("apply_graph_action", { action });
+}
+
+export function openRoutineGraph(
+	graphId: string,
+	id: string | null,
+): Promise<GraphSnapshot> {
+	return invoke("open_routine", { graphId, id });
 }

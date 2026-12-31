@@ -1,5 +1,6 @@
 mod execution;
 mod project;
+pub(crate) mod routines;
 
 use crate::error::Error;
 pub use project::generate_project_with_registry;

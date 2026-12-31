@@ -8,7 +8,7 @@ import {
 } from "../../project/project.api";
 import { recoverAtStartup } from "../../project/project.recovery";
 import { useRecentProjectsStore } from "../../project/recent-projects.store";
-import { type GraphSnapshot, getGraph } from "../graph.api";
+import { type GraphSnapshot, getGraph, openRoutineGraph } from "../graph.api";
 import type {
 	ApplySnapshot,
 	GraphAccess,
@@ -30,7 +30,7 @@ export function createProjectActions(
 	flushChanges: () => Promise<boolean>,
 ): Pick<
 	GraphState,
-	"loadGraph" | "openProject" | "closeProject" | "saveProject"
+	"loadGraph" | "openProject" | "closeProject" | "saveProject" | "openRoutine"
 > {
 	const { setState: set, getState: get } = access;
 	function applyProjectSnapshot(snapshot: GraphSnapshot) {
@@ -46,6 +46,37 @@ export function createProjectActions(
 		}
 	}
 	return {
+		async openRoutine(id) {
+			const state = get();
+			if (
+				!state.graphId ||
+				state.status !== "ready" ||
+				state.transitioning ||
+				state.openingProject ||
+				state.saving
+			)
+				return false;
+			if (state.activeRoutine === id) return true;
+			const committed = flushChanges();
+			set({ transitioning: true });
+			try {
+				if (!(await committed)) return false;
+				const snapshot = await openRoutineGraph(state.graphId, id);
+				set({
+					nodes: [],
+					edges: [],
+					selectedVariableId: null,
+					wirePointPreview: null,
+				});
+				applySnapshot(snapshot);
+				return true;
+			} catch (reason) {
+				console.error("Failed to open function graph:", reason);
+				return false;
+			} finally {
+				set({ transitioning: false });
+			}
+		},
 		async loadGraph(reload = false) {
 			if (!reload && (get().status === "loading" || get().status === "ready"))
 				return;

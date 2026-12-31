@@ -25,11 +25,16 @@ function editableGraph() {
 		return { ...state, graphId: state.graphId };
 }
 
-function isSameProject(graph: { graphId: string; projectPath: string | null }) {
+function isSameProject(graph: {
+	graphId: string;
+	projectPath: string | null;
+	activeRoutine: string | null;
+}) {
 	const current = editableGraph();
 	return (
 		current?.graphId === graph.graphId &&
-		current.projectPath === graph.projectPath
+		current.projectPath === graph.projectPath &&
+		current.activeRoutine === graph.activeRoutine
 	);
 }
 

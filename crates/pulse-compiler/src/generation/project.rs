@@ -18,7 +18,22 @@ pub fn generate_project_with_registry(
     let mut context = Context::new(analysis)?;
     let board = context.board;
     context.prepare()?;
-    let modules = registry
+    let routines =
+        super::routines::render(graph, registry).map_err(|mut errors| errors.remove(0))?;
+    context
+        .used_modules
+        .extend(routines.modules.iter().cloned());
+    for declaration in routines.event_declarations {
+        if !context.declarations.contains(&declaration) {
+            context.declarations.push(declaration);
+        }
+    }
+    for initializer in routines.event_setup {
+        if !context.setup.contains(&initializer) {
+            context.setup.push(initializer);
+        }
+    }
+    let mut modules = registry
         .module_files(&context.used_modules, &board.target.backend)
         .map_err(|message| Error::InvalidCodegen {
             node_id: context
@@ -32,6 +47,21 @@ pub fn generate_project_with_registry(
     let mut headers =
         std::collections::BTreeSet::from(["Arduino.h".to_owned(), "stdint.h".to_owned()]);
     headers.extend(modules.headers);
+    if !routines.function_header.is_empty() {
+        headers.insert("pulse_functions.h".to_owned());
+        let includes = headers
+            .iter()
+            .map(|header| format!("#include <{header}>\n"))
+            .collect::<String>();
+        modules.files.insert(
+            "include/pulse_functions.h".to_owned(),
+            routines.function_header,
+        );
+        modules.files.insert(
+            "src/pulse_functions.cpp".to_owned(),
+            format!("{includes}\n{}", routines.function_source),
+        );
+    }
     let mut source = headers
         .into_iter()
         .map(|header| format!("#include <{header}>\n"))
@@ -70,6 +100,11 @@ pub fn generate_project_with_registry(
     if !context.declarations.is_empty() {
         source.push('\n');
     }
+    if !routines.event_prototypes.is_empty() {
+        source.push_str(&routines.event_prototypes);
+        source.push('\n');
+        source.push_str(&routines.event_source);
+    }
     source.push_str("void setup() {\n");
     local_declarations(&mut source, &context.setup_declarations);
     for pin in &board.pins {
@@ -98,7 +133,7 @@ pub fn generate_project_with_registry(
     })
 }
 
-fn local_declarations(source: &mut String, declarations: &[String]) {
+pub(super) fn local_declarations(source: &mut String, declarations: &[String]) {
     for declaration in declarations {
         line(source, 1, declaration);
     }

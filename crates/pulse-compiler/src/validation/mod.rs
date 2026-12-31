@@ -13,7 +13,10 @@ use crate::{
     error::Error,
 };
 use pulse_codegen::model::EntryTarget;
-use pulse_core::{graph::Graph, port::PortKind};
+use pulse_core::{
+    graph::{Graph, Routine},
+    port::PortKind,
+};
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
@@ -41,11 +44,35 @@ pub(crate) fn analyze<'a>(
     graph: &'a Graph,
     registry: &Registry,
 ) -> Result<Analysis<'a>, Vec<Error>> {
+    analyze_execution(
+        graph,
+        graph,
+        registry,
+        EntryTarget::Setup,
+        Some(EntryTarget::Loop),
+    )
+}
+
+pub(crate) fn analyze_event<'a>(
+    routine: &'a Routine,
+    project: &Graph,
+    registry: &Registry,
+) -> Result<Analysis<'a>, Vec<Error>> {
+    analyze_execution(&routine.graph, project, registry, EntryTarget::Event, None)
+}
+
+fn analyze_execution<'a>(
+    graph: &'a Graph,
+    project: &Graph,
+    registry: &Registry,
+    first: EntryTarget,
+    second: Option<EntryTarget>,
+) -> Result<Analysis<'a>, Vec<Error>> {
     let board = graph
         .project()
         .board()
         .ok_or_else(|| vec![Error::UnknownBoard(graph.project().board_id().to_owned())])?;
-    let models = NodeModels::new(graph, registry);
+    let models = NodeModels::new(graph, project, registry);
     let mut errors = Vec::new();
     let mut roots = Vec::new();
     let mut entry = |target| match find_entry(&models.lowered, target) {
@@ -61,8 +88,8 @@ pub(crate) fn analyze<'a>(
             None
         }
     };
-    let setup = entry(EntryTarget::Setup);
-    let loop_entry = entry(EntryTarget::Loop);
+    let setup = entry(first);
+    let loop_entry = second.and_then(entry);
     let connections = Connections::new(graph);
     let (execution_nodes, execution_errors) =
         visit_nodes(roots, &connections.execution, PortKind::Execution);
@@ -142,5 +169,72 @@ pub(crate) fn analyze<'a>(
         connections,
         setup_flow,
         loop_flow,
+        retain_expressions: false,
+    })
+}
+
+pub(crate) fn analyze_function<'a>(
+    routine: &'a pulse_core::graph::Routine,
+    project: &Graph,
+    registry: &Registry,
+    result: Uuid,
+) -> Result<Analysis<'a>, Vec<Error>> {
+    let graph = &routine.graph;
+    let board = graph
+        .project()
+        .board()
+        .ok_or_else(|| vec![Error::UnknownBoard(graph.project().board_id().to_owned())])?;
+    let models = NodeModels::new(graph, project, registry);
+    let connections = Connections::new(graph);
+    if !connections.inputs.contains_key(&(result, "result")) {
+        return Err(vec![Error::MissingValue {
+            node_id: result,
+            port_id: "result".to_owned(),
+        }]);
+    }
+    let (reachable, mut errors) = visit_nodes([result], &connections.data, PortKind::Data);
+    let mut definitions = BTreeMap::new();
+    for id in reachable {
+        let node = graph.get_node(id).expect("reachable function node");
+        match models.resolve(node) {
+            Ok(definition) => {
+                match models.lowered.get(&id) {
+                    Some(pulse_codegen::model::LoweredNode::Expression { expression, .. })
+                        if !expression.has_io() && node.variable_id().is_none() => {}
+                    Some(pulse_codegen::model::LoweredNode::Boundary) => {}
+                    _ => errors.push(Error::InvalidCodegen {
+                        node_id: id,
+                        message: "Value functions can only use value nodes and their parameters"
+                            .to_owned(),
+                    }),
+                }
+                errors.extend(validate_node(
+                    graph,
+                    node,
+                    board,
+                    &definition,
+                    &connections,
+                    &models,
+                ));
+                definitions.insert(id, definition);
+            }
+            Err(error) => errors.push(error),
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    let lowered = models
+        .into_reachable(&definitions)
+        .map_err(|error| vec![error])?;
+    Ok(Analysis {
+        graph,
+        board,
+        definitions,
+        lowered,
+        connections,
+        setup_flow: None,
+        loop_flow: None,
+        retain_expressions: true,
     })
 }

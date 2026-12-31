@@ -32,7 +32,7 @@ pub fn run() {
             {
                 api.prevent_close();
                 use tauri::Manager;
-                for label in ["new-project", "project-preparation"] {
+                for label in windows::OWNED_WINDOWS {
                     if let Some(dialog) = window.app_handle().get_webview_window(label) {
                         let _ = dialog.set_focus();
                         return;
@@ -48,6 +48,7 @@ pub fn run() {
         .manage(serial_monitor::SerialMonitorState::default())
         .invoke_handler(tauri::generate_handler![
             windows::open_new_project_window,
+            windows::open_project_item_window,
             windows::open_project_preparation_window,
             tasks::get_preparation_state,
             tasks::start_project_preparation,
@@ -76,6 +77,8 @@ pub fn run() {
             project::preview_project_files,
             catalog::get_node_catalog,
             graph::get_graph,
+            graph::open_routine,
+            graph::create_project_item,
             graph::apply_graph_action
         ])
         .plugin(tauri_plugin_opener::init())

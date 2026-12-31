@@ -6,4 +6,5 @@ pub mod loader;
 pub mod pin_groups;
 pub mod registry;
 pub mod requirements;
+pub mod routines;
 pub mod variables;

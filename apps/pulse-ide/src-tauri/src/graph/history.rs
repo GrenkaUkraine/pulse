@@ -24,7 +24,29 @@ impl EditorState {
             action => {
                 let affects_diagnostics = action.affects_diagnostics();
                 let previous = self.graph.clone();
-                if let Err(error) = apply_edit(&mut self.graph, action) {
+                let signatures: Vec<_> = self
+                    .graph
+                    .routines()
+                    .iter()
+                    .map(|routine| routine.signature.clone())
+                    .collect();
+                let project_edit = action.is_project_edit();
+                let target = match self
+                    .active_routine
+                    .and_then(|id| self.graph.routine_mut(id))
+                {
+                    Some(routine) if !project_edit => &mut routine.graph,
+                    _ => &mut self.graph,
+                };
+                let result = apply_edit(target, action, &signatures).and_then(|()| {
+                    if project_edit {
+                        self.graph
+                            .sync_event_context()
+                            .map_err(|error| error.to_string())?;
+                    }
+                    Ok(())
+                });
+                if let Err(error) = result {
                     self.graph = previous;
                     return Err(error);
                 }
@@ -48,6 +70,12 @@ impl EditorState {
 
     fn restore(&mut self, entry: &mut HistoryEntry) {
         std::mem::swap(&mut self.graph, &mut entry.graph);
+        if self
+            .active_routine
+            .is_some_and(|id| self.graph.routine(id).is_none())
+        {
+            self.active_routine = None;
+        }
         if entry.affects_diagnostics {
             self.invalidate_diagnostics();
         }

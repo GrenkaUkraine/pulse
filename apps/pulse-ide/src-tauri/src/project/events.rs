@@ -6,6 +6,7 @@ use tauri::{AppHandle, Manager, ipc::Channel};
 #[serde(rename_all = "camelCase")]
 pub(crate) enum ProjectEvent {
     Opened,
+    ContentsChanged,
     CloseRequested,
 }
 
@@ -53,7 +54,7 @@ pub(crate) fn unwatch_project_events(app: AppHandle, channel_id: u32) -> Result<
 
 #[tauri::command]
 pub(crate) fn close_main_window(app: AppHandle) -> Result<(), String> {
-    if ["new-project", "project-preparation"]
+    if crate::windows::OWNED_WINDOWS
         .iter()
         .any(|label| app.get_webview_window(label).is_some())
     {

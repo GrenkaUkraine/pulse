@@ -37,7 +37,7 @@ impl StructuredFlow {
                 } => {
                     Successors::Branch(context.next(*id, when_true), context.next(*id, when_false))
                 }
-                LoweredNode::Expression { .. } => {
+                LoweredNode::Boundary | LoweredNode::Expression { .. } => {
                     return Err(Error::InvalidCodegen {
                         node_id: *id,
                         message: "expression cannot appear in an execution chain".to_owned(),

@@ -12,7 +12,11 @@ export function snapshotState(
 	definitions: NodeDefinition[],
 	session: GraphSession,
 ): Partial<GraphState> {
-	definitions = [...definitions, ...snapshot.variableNodeDefinitions];
+	definitions = [
+		...definitions,
+		...snapshot.variableNodeDefinitions,
+		...snapshot.routineNodeDefinitions,
+	];
 	const definitionsById = new Map<string, NodeDefinition>();
 	for (const definition of definitions) {
 		if (!definitionsById.has(definition.id))
@@ -93,6 +97,8 @@ export function snapshotState(
 				? previous.selectedVariableId
 				: null,
 		graphId: snapshot.id,
+		activeRoutine: snapshot.activeRoutine,
+		routines: snapshot.routines,
 		snapshotRevision: previous.snapshotRevision + 1,
 		projectPath: snapshot.projectPath,
 		project: snapshot.project,

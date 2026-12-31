@@ -124,7 +124,10 @@ impl Expression {
             Self::Call {
                 function,
                 arguments,
-            } => (Some(function.module.clone()), arguments),
+            } => (
+                (!function.module.is_empty()).then(|| function.module.clone()),
+                arguments,
+            ),
             Self::Int64Array(arguments) | Self::Operation { arguments, .. } => (None, arguments),
             _ => return BTreeSet::new(),
         };

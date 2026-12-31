@@ -8,6 +8,7 @@ import type {
 	GraphComment,
 	GraphSnapshot,
 	PulseEdgeType,
+	RoutineSignature,
 	WirePoint,
 } from "../graph.api";
 import type { NodeDefinition, NodeInstance } from "../node.types";
@@ -19,6 +20,9 @@ export interface GraphState {
 	selectedVariableId: string | null;
 	selectVariable: (id: string | null) => void;
 	graphId: string | null;
+	activeRoutine: string | null;
+	routines: RoutineSignature[];
+	openRoutine: (id: string | null) => Promise<boolean>;
 	snapshotRevision: number;
 	projectPath: string | null;
 	project: ProjectSettings | null;

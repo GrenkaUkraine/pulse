@@ -4,7 +4,7 @@ use super::{
 };
 use crate::ipc_value::{IpcValue, IpcVariable};
 use pulse_core::{
-    graph::{Graph, GraphComment},
+    graph::{Graph, GraphComment, RoutinePortNode, RoutineSignature},
     project::{PinMode, ProjectFolder},
 };
 use serde::Serialize;
@@ -16,6 +16,9 @@ use uuid::Uuid;
 pub(crate) struct GraphSnapshot {
     id: Uuid,
     project_path: Option<PathBuf>,
+    active_routine: Option<Uuid>,
+    routines: Vec<RoutineSignature>,
+    routine_node_definitions: Vec<crate::catalog::CatalogEntry>,
     project: ProjectSnapshot,
     variable_node_definitions: Vec<crate::catalog::CatalogEntry>,
     variables: Vec<IpcVariable>,
@@ -54,6 +57,23 @@ pub(crate) struct BoardPin {
 impl From<&EditorState> for GraphSnapshot {
     fn from(state: &EditorState) -> Self {
         let mut snapshot = Self::from(&state.graph);
+        snapshot.active_routine = state.active_routine;
+        if let Some(routine) = state.active_routine.and_then(|id| state.graph.routine(id)) {
+            snapshot.nodes = NodeInstance::from_graph(&routine.graph);
+            snapshot.edges = GraphConnection::from_graph(&routine.graph);
+            snapshot.comments = routine.graph.comments().to_vec();
+            if !routine.signature.is_event() {
+                snapshot.variables.clear();
+                snapshot.variable_node_definitions.clear();
+            }
+            for role in routine.signature.boundary_roles() {
+                snapshot
+                    .routine_node_definitions
+                    .push(crate::catalog::CatalogEntry::from(
+                        pulse_nodes::routines::definition(&routine.signature, role),
+                    ));
+            }
+        }
         snapshot.project_path = state.project_path.clone();
         snapshot.can_undo = !state.undo.is_empty();
         snapshot.can_redo = !state.redo.is_empty();
@@ -69,6 +89,23 @@ impl From<&Graph> for GraphSnapshot {
         Self {
             id: graph.id(),
             project_path: None,
+            active_routine: None,
+            routines: graph
+                .routines()
+                .iter()
+                .map(|routine| routine.signature.clone())
+                .collect(),
+            routine_node_definitions: graph
+                .routines()
+                .iter()
+                .filter(|routine| routine.signature.is_callable())
+                .map(|routine| {
+                    crate::catalog::CatalogEntry::from(pulse_nodes::routines::definition(
+                        &routine.signature,
+                        RoutinePortNode::Call,
+                    ))
+                })
+                .collect(),
             project: ProjectSnapshot {
                 name: graph.name().to_owned(),
                 board_id: &board.id,

@@ -71,7 +71,9 @@ export default function GraphEditor() {
 	const { getNodesBounds, screenToFlowPosition } = useReactFlow();
 	const flow = useStoreApi();
 	const { cutting, handlers } = useWireCutting();
-	const graphId = useGraphStore((state) => state.graphId);
+	const graphId = useGraphStore(
+		(state) => state.activeRoutine ?? state.graphId,
+	);
 	const nodes = useGraphStore((state) => state.nodes);
 	const visibleNodes =
 		commentPreview?.type === "move"
@@ -122,7 +124,7 @@ export default function GraphEditor() {
 		if (!state.graphId || state.status !== "ready" || state.transitioning)
 			return;
 		setCreation({
-			graphId: state.graphId,
+			graphId: state.activeRoutine ?? state.graphId,
 			client,
 			position: screenToFlowPosition(client),
 			from,
@@ -255,7 +257,7 @@ export default function GraphEditor() {
 		window.getSelection()?.removeAllRanges();
 		setCreation(null);
 		setContext({
-			graphId: state.graphId,
+			graphId: state.activeRoutine ?? state.graphId,
 			...target,
 			position: screenToFlowPosition({ x: event.clientX, y: event.clientY }),
 		});

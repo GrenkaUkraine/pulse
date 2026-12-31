@@ -56,6 +56,14 @@ pub(crate) struct Context<'a> {
     order: Vec<Uuid>,
 }
 impl Context<'_> {
+    pub fn set_parameter(&mut self, id: Uuid, port: String, code: String) {
+        self.expressions
+            .insert((id, port), Expression { code, value: None });
+    }
+
+    pub fn result(&self, id: Uuid) -> Result<String, Error> {
+        self.input(id, "result").map(|expression| expression.code)
+    }
     pub fn condition(&self, id: Uuid) -> Result<&str, Error> {
         self.conditions
             .get(&id)

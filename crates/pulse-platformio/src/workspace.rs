@@ -67,7 +67,11 @@ pub(crate) fn generate(task: &Task, graph: &Graph, project_path: &Path) -> Resul
 }
 
 fn is_module_output(relative: &str) -> bool {
-    relative.starts_with("include/pulse/") || relative.starts_with("src/pulse_generated/")
+    matches!(
+        relative,
+        "include/pulse_functions.h" | "src/pulse_functions.cpp"
+    ) || relative.starts_with("include/pulse/")
+        || relative.starts_with("src/pulse_generated/")
 }
 
 fn validate_module_path(relative: &str) -> Result<(), String> {

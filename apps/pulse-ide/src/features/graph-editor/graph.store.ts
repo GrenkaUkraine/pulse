@@ -13,6 +13,17 @@ import { snapshotState } from "./state/snapshot";
 import type { GraphAccess, GraphState } from "./state/types";
 
 const session = createGraphSession();
+
+export function selectActiveRoutine(state: GraphState) {
+	return state.routines.find((routine) => routine.id === state.activeRoutine);
+}
+
+export function selectGraphScope(state: GraphState) {
+	const active = selectActiveRoutine(state);
+	if (!active) return "main";
+	return active.section === "events" ? "event" : "function";
+}
+
 export function waitForGraphActions(): Promise<void> {
 	return waitForRequests(session);
 }
@@ -26,10 +37,15 @@ export function readGraphFragment(
 ): GraphFragment | undefined {
 	const snapshot = session.latestSnapshot;
 	if (snapshot?.id !== graphId) return;
+	const nodes = snapshot.nodes.filter(
+		(node) =>
+			nodeIds.has(node.id) && !/^routine\.(inputs|return)\./.test(node.typeId),
+	);
+	const included = new Set(nodes.map(({ id }) => id));
 	return {
-		nodes: snapshot.nodes.filter((node) => nodeIds.has(node.id)),
+		nodes,
 		edges: snapshot.edges.filter(
-			(edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target),
+			(edge) => included.has(edge.source) && included.has(edge.target),
 		),
 	};
 }
@@ -61,6 +77,8 @@ export const useGraphStore = create<GraphState>((set, get) => {
 					: {}),
 			})),
 		graphId: null,
+		activeRoutine: null,
+		routines: [],
 		snapshotRevision: 0,
 		projectPath: null,
 		openingProject: false,

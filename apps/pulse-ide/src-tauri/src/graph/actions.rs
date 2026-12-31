@@ -1,13 +1,12 @@
 use super::{GraphConnection, NodeInstance, pin_groups::edit_group_pin};
 use crate::ipc_value::{IpcValue, IpcVariable};
 use pulse_core::{
-    graph::{Graph, GraphComment},
+    graph::{Graph, GraphComment, RoutinePortNode, RoutineSignature},
     node::{Node, NodePosition},
     port::PortDirection,
     project::{PinMode, ProjectFolder},
     variable::{Variable, VariableOperation, VariableStorage, VariableType},
 };
-use pulse_nodes::catalog;
 use serde::Deserialize;
 use std::collections::HashSet;
 use uuid::Uuid;
@@ -71,6 +70,12 @@ pub(crate) enum GraphAction {
     SetPinName {
         pin: String,
         name: String,
+    },
+    CreateRoutine {
+        signature: RoutineSignature,
+    },
+    UpdateRoutine {
+        signature: RoutineSignature,
     },
     AddProjectFolder {
         folder: ProjectFolder,
@@ -171,6 +176,24 @@ pub(crate) enum GraphAction {
 }
 
 impl GraphAction {
+    pub(super) fn is_project_edit(&self) -> bool {
+        matches!(
+            self,
+            Self::CreateRoutine { .. }
+                | Self::UpdateRoutine { .. }
+                | Self::SetProjectName { .. }
+                | Self::SetSerialBaudRate { .. }
+                | Self::SetPinName { .. }
+                | Self::SetPinMode { .. }
+                | Self::AddProjectFolder { .. }
+                | Self::RenameProjectFolder { .. }
+                | Self::MoveProjectFolder { .. }
+                | Self::CreateVariable { .. }
+                | Self::UpdateVariable { .. }
+                | Self::DeleteVariable { .. }
+        )
+    }
+
     pub(super) fn affects_diagnostics(&self) -> bool {
         !matches!(
             self,
@@ -193,7 +216,11 @@ impl GraphAction {
     }
 }
 
-pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), String> {
+pub(super) fn apply_edit(
+    graph: &mut Graph,
+    action: GraphAction,
+    signatures: &[RoutineSignature],
+) -> Result<(), String> {
     match action {
         GraphAction::AddGroupPin { node_id, group_id } => {
             edit_group_pin(graph, node_id, &group_id, None)?
@@ -274,6 +301,12 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
                 .map_err(|error| error.to_string())?;
         }
         GraphAction::SetEnabled { node_id, enabled } => {
+            if graph
+                .get_node(node_id)
+                .is_some_and(|node| RoutinePortNode::is_boundary(node.node_type()))
+            {
+                return Err("Function boundaries cannot be disabled".to_owned());
+            }
             graph
                 .set_node_enabled(node_id, enabled)
                 .map_err(|error| error.to_string())?;
@@ -281,6 +314,8 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
         GraphAction::SetPinName { pin, name } => graph
             .set_pin_name(&pin, name)
             .map_err(|error| error.to_string())?,
+        GraphAction::CreateRoutine { signature } => super::routines::create(graph, signature)?,
+        GraphAction::UpdateRoutine { signature } => super::routines::update(graph, signature)?,
         GraphAction::AddProjectFolder { folder } => graph
             .add_project_folder(folder)
             .map_err(|error| error.to_string())?,
@@ -303,7 +338,14 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
             connection,
         } => {
             position.validate().map_err(|error| error.to_string())?;
-            let node = catalog::create(&type_id, position).map_err(|error| error.to_string())?;
+            if RoutinePortNode::is_boundary(&type_id) {
+                return Err("Function boundaries are created with the function".to_owned());
+            }
+            let definition = pulse_nodes::routines::resolve(signatures, &type_id)
+                .ok_or_else(|| format!("Unknown node type: {type_id}"))?;
+            let node = definition
+                .instantiate(position)
+                .map_err(|error| error.to_string())?;
             add_new_node(graph, node, connection.as_ref())?;
         }
         GraphAction::PasteElements { nodes, edges } => {
@@ -311,6 +353,12 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
                 .project()
                 .board()
                 .ok_or_else(|| "Project board is unavailable".to_owned())?;
+            if nodes
+                .iter()
+                .any(|node| RoutinePortNode::is_boundary(&node.type_id))
+            {
+                return Err("Cannot paste function boundaries".to_owned());
+            }
             let node_ids: HashSet<_> = nodes.iter().map(|node| node.id).collect();
             if edges
                 .iter()
@@ -320,7 +368,7 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
             }
             for instance in nodes {
                 graph
-                    .add_node(instance.into_node(board)?)
+                    .add_node(instance.into_node(board, signatures)?)
                     .map_err(|error| error.to_string())?;
             }
             for edge in edges {
@@ -374,7 +422,12 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
                 graph.disconnect(id);
             }
             for id in node_ids {
-                graph.remove_node(id);
+                if graph
+                    .get_node(id)
+                    .is_some_and(|node| !RoutinePortNode::is_boundary(node.node_type()))
+                {
+                    graph.remove_node(id);
+                }
             }
         }
         GraphAction::Connect {

@@ -1,7 +1,11 @@
 use crate::{Registry, control_flow::ControlFlow, error::Error};
 use pulse_codegen::model::LoweredNode;
 use pulse_core::{
-    board::BoardDefinition, connection::Connection, graph::Graph, node::Node, port::PortKind,
+    board::BoardDefinition,
+    connection::Connection,
+    graph::{Graph, RoutinePortNode},
+    node::Node,
+    port::PortKind,
 };
 use pulse_nodes::{
     catalog,
@@ -21,6 +25,7 @@ pub(crate) struct Analysis<'a> {
     pub connections: Connections<'a>,
     pub setup_flow: Option<ControlFlow>,
     pub loop_flow: Option<ControlFlow>,
+    pub retain_expressions: bool,
 }
 
 #[derive(Default)]
@@ -59,19 +64,40 @@ pub(crate) struct NodeModels<'a> {
 }
 
 impl<'a> NodeModels<'a> {
-    pub fn new(graph: &'a Graph, registry: &Registry) -> Self {
+    pub fn new(graph: &'a Graph, project: &Graph, registry: &Registry) -> Self {
         let mut definitions = HashMap::new();
         let mut lowered = BTreeMap::new();
         let mut failures = Vec::new();
         let mut nodes: Vec<_> = graph.nodes().collect();
         nodes.sort_by_key(|node| node.id());
         for node in nodes {
-            let definition = definitions
-                .entry(node.node_type())
-                .or_insert_with(|| catalog::find(node.node_type()));
+            let routine = RoutinePortNode::parse(node.node_type()).and_then(|(role, id)| {
+                let routine = project.routine(id)?;
+                ((role == RoutinePortNode::Call && routine.signature.is_callable())
+                    || (id == graph.id()
+                        && routine
+                            .signature
+                            .boundary_roles()
+                            .any(|boundary| boundary == role)))
+                .then_some((role, routine))
+            });
+            let definition = definitions.entry(node.node_type()).or_insert_with(|| {
+                routine
+                    .map(|(role, routine)| {
+                        pulse_nodes::routines::definition(&routine.signature, role)
+                    })
+                    .or_else(|| catalog::find(node.node_type()))
+            });
             let Some(definition) = definition else {
                 continue;
             };
+            if let Some((role, routine)) = routine {
+                lowered.insert(
+                    node.id(),
+                    pulse_nodes::routines::lower(&routine.signature, role),
+                );
+                continue;
+            }
             match definition.lower_with_registry(node.pin_groups(), registry) {
                 Ok(model) => {
                     lowered.insert(node.id(), model);

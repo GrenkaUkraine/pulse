@@ -112,7 +112,7 @@ fn merged_chain(context: &Context<'_>, flow: &ControlFlow) -> Result<String, Err
                 jump(&mut source, 3, context.next(*id, when_false), &labels);
                 line(&mut source, 2, "}");
             }
-            LoweredNode::Expression { .. } => {
+            LoweredNode::Boundary | LoweredNode::Expression { .. } => {
                 return Err(Error::InvalidCodegen {
                     node_id: *id,
                     message: "expression cannot appear in an execution chain".to_owned(),

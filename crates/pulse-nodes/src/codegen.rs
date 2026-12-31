@@ -118,6 +118,9 @@ pub(crate) fn validate(node: &NodeDefinition) -> Result<(), String> {
     let mut execution = Vec::new();
     let mut outputs = HashMap::new();
     match &lowered {
+        LoweredNode::Boundary => {
+            return Err("Graph boundaries are reserved for project routines".to_owned());
+        }
         LoweredNode::Entry { next, .. } => {
             require_port(node, next, PortKind::Execution, PortDirection::Output)?;
             execution.push(next.as_str());

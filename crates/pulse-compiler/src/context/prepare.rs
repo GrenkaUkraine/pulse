@@ -70,7 +70,7 @@ impl Context<'_> {
             self.used_modules.extend(expression.modules());
         }
         match model {
-            LoweredNode::Entry { .. } => {}
+            LoweredNode::Boundary | LoweredNode::Entry { .. } => {}
             LoweredNode::Expression { output, expression } => {
                 let rendered = self.render_expression(id, &expression)?;
                 self.helpers.extend(rendered.helpers);

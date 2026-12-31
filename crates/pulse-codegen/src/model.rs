@@ -6,6 +6,7 @@ use serde::Deserialize;
 pub enum EntryTarget {
     Setup,
     Loop,
+    Event,
 }
 
 #[derive(Clone, Debug)]
@@ -31,6 +32,7 @@ impl Statement {
 }
 #[derive(Clone, Debug)]
 pub enum LoweredNode {
+    Boundary,
     Entry {
         target: EntryTarget,
         next: String,
@@ -61,12 +63,12 @@ impl LoweredNode {
                 when_false,
                 ..
             } => vec![when_true, when_false],
-            Self::Expression { .. } => Vec::new(),
+            Self::Boundary | Self::Expression { .. } => Vec::new(),
         }
     }
     pub fn expressions(&self) -> Vec<&Expression> {
         match self {
-            Self::Entry { .. } => Vec::new(),
+            Self::Boundary | Self::Entry { .. } => Vec::new(),
             Self::Expression { expression, .. }
             | Self::Branch {
                 condition: expression,

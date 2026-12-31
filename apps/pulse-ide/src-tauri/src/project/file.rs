@@ -1,8 +1,8 @@
 use crate::graph::{GraphConnection, NodeInstance};
 use pulse_core::variable::Variable;
 use pulse_core::{
-    graph::{Graph, GraphComment},
-    project::{ProjectFolder, ProjectPin},
+    graph::{Graph, GraphComment, Routine, RoutineSignature},
+    project::{ProjectFolder, ProjectFolderSection, ProjectPin},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -22,6 +22,17 @@ pub(super) struct ProjectFile {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     folders: Vec<ProjectFolder>,
     graph: ProjectGraph,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    functions: Vec<RoutineFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    events: Vec<RoutineFile>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct RoutineFile {
+    signature: RoutineSignature,
+    graph: ProjectGraph,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -36,6 +47,17 @@ struct ProjectGraph {
 
 impl From<&Graph> for ProjectFile {
     fn from(graph: &Graph) -> Self {
+        let routines = |section| {
+            graph
+                .routines()
+                .iter()
+                .filter(|routine| routine.signature.section == section)
+                .map(|routine| RoutineFile {
+                    signature: routine.signature.clone(),
+                    graph: ProjectGraph::from(&routine.graph),
+                })
+                .collect()
+        };
         Self {
             format_version: 1,
             name: graph.name().to_owned(),
@@ -48,12 +70,9 @@ impl From<&Graph> for ProjectFile {
                 .collect(),
             variables: graph.variables().to_vec(),
             folders: graph.project().folders().to_vec(),
-            graph: ProjectGraph {
-                id: graph.id(),
-                nodes: NodeInstance::from_graph(graph),
-                comments: graph.comments().to_vec(),
-                connections: GraphConnection::from_graph(graph),
-            },
+            graph: ProjectGraph::from(graph),
+            functions: routines(ProjectFolderSection::Functions),
+            events: routines(ProjectFolderSection::Events),
         }
     }
 }
@@ -80,7 +99,6 @@ impl ProjectFile {
         graph
             .set_project_folders(self.folders)
             .map_err(|error| error.to_string())?;
-        let board = graph.project().board().expect("valid project board");
         for (id, pin) in self.pins {
             if pin.name.as_ref().is_some_and(|name| name.trim().is_empty()) {
                 return Err(format!("Invalid name for pin {id}"));
@@ -94,20 +112,73 @@ impl ProjectFile {
                     .map_err(|error| error.to_string())?;
             }
         }
-        for instance in self.graph.nodes {
+        let signatures: Vec<_> = self
+            .functions
+            .iter()
+            .chain(&self.events)
+            .map(|routine| routine.signature.clone())
+            .collect();
+        let routines = self
+            .functions
+            .into_iter()
+            .map(|routine| (routine, ProjectFolderSection::Functions))
+            .chain(
+                self.events
+                    .into_iter()
+                    .map(|routine| (routine, ProjectFolderSection::Events)),
+            );
+        for (routine, section) in routines {
+            if routine.signature.section != section {
+                return Err("Routine is in the wrong project section".to_owned());
+            }
+            let mut body = Graph::with_board(&routine.signature.name, &self.board_id)
+                .map_err(|error| error.to_string())?
+                .with_id(routine.graph.id);
+            if section == ProjectFolderSection::Events {
+                body.inherit_event_context(graph.project(), graph.variables())
+                    .map_err(|error| error.to_string())?;
+            }
+            routine.graph.populate(&mut body, &signatures)?;
             graph
-                .add_node(instance.into_node(board)?)
+                .add_routine(Routine {
+                    signature: routine.signature,
+                    graph: body,
+                })
                 .map_err(|error| error.to_string())?;
         }
-        for comment in self.graph.comments {
+        self.graph.populate(&mut graph, &signatures)?;
+        Ok(graph)
+    }
+}
+
+impl From<&Graph> for ProjectGraph {
+    fn from(graph: &Graph) -> Self {
+        Self {
+            id: graph.id(),
+            nodes: NodeInstance::from_graph(graph),
+            comments: graph.comments().to_vec(),
+            connections: GraphConnection::from_graph(graph),
+        }
+    }
+}
+
+impl ProjectGraph {
+    fn populate(self, graph: &mut Graph, signatures: &[RoutineSignature]) -> Result<(), String> {
+        let board = graph.project().board().expect("valid project board");
+        for instance in self.nodes {
+            graph
+                .add_node(instance.into_node(board, signatures)?)
+                .map_err(|error| error.to_string())?;
+        }
+        for comment in self.comments {
             graph
                 .add_comment(comment)
                 .map_err(|error| error.to_string())?;
         }
-        for connection in self.graph.connections {
-            connection.add_to(&mut graph)?;
+        for connection in self.connections {
+            connection.add_to(graph)?;
         }
-        Ok(graph)
+        Ok(())
     }
 }
 

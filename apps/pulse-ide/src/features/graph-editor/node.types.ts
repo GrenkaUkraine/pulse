@@ -71,6 +71,20 @@ export interface NodeDefinition {
 	requirements?: NodeRequirements;
 }
 
+export function isNodeAvailable(
+	kind: NodeKind,
+	scope: "main" | "function" | "event",
+) {
+	switch (scope) {
+		case "function":
+			return kind === "value" || kind === "logic";
+		case "event":
+			return kind !== "event";
+		case "main":
+			return true;
+	}
+}
+
 export interface NodeInstance {
 	id: string;
 	typeId: string;

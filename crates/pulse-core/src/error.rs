@@ -5,6 +5,7 @@ use uuid::Uuid;
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
     InvalidVariable(String),
+    InvalidRoutine(String),
     InvalidPinGroup(String),
     InvalidProjectFolder(String),
     InvalidNodePosition,
@@ -37,7 +38,8 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidVariable(message)
+            Self::InvalidRoutine(message)
+            | Self::InvalidVariable(message)
             | Self::InvalidPinGroup(message)
             | Self::InvalidProjectFolder(message) => formatter.write_str(message),
             Self::InvalidNodePosition => {

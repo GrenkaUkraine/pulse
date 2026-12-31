@@ -13,12 +13,13 @@ import {
 	useCatalogStore,
 } from "../node-catalog/catalog.store";
 import { findNodePin } from "./connection-preview";
-import { useGraphStore } from "./graph.store";
+import { selectGraphScope, useGraphStore } from "./graph.store";
 import {
 	hasGraphClipboard,
 	pasteGraphSelection,
 	setGraphSelection,
 } from "./graph-clipboard";
+import { isNodeAvailable } from "./node.types";
 import {
 	type Choice,
 	groupChoices,
@@ -43,6 +44,7 @@ export default function NodeCreationMenu({
 	onClose: () => void;
 }) {
 	const flow = useStoreApi();
+	const scope = useGraphStore(selectGraphScope);
 	const definitions = useCatalogStore((state) => state.definitions);
 	const graphDefinitions = useGraphStore((state) => state.nodeDefinitions);
 	const variables = useGraphStore((state) => state.variables);
@@ -71,7 +73,10 @@ export default function NodeCreationMenu({
 	}, [onClose]);
 	const search = query.toLowerCase().trim();
 	const matches = searchNodeChoices(
-		definitions,
+		[
+			...definitions,
+			...graphDefinitions.filter((node) => node.id.startsWith("routine.call.")),
+		].filter((node) => isNodeAvailable(node.kind, scope)),
 		graphDefinitions,
 		variables,
 		search,
@@ -105,7 +110,7 @@ export default function NodeCreationMenu({
 		const choice = choices[i];
 		if (!choice || submitting.current) return;
 		const state = useGraphStore.getState();
-		if (state.graphId !== request.graphId) return;
+		if ((state.activeRoutine ?? state.graphId) !== request.graphId) return;
 		submitting.current = true;
 		// An empty graph still has its initial fit queued for the first node.
 		if (state.nodes.length === 0) flow.setState({ fitViewQueued: false });

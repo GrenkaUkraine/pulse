@@ -6,7 +6,8 @@ import { watchProjectEvents } from "./project.api";
 export function useProjectEvents() {
 	useEffect(() => {
 		const subscription = watchProjectEvents((event) => {
-			if (event === "opened") void useGraphStore.getState().loadGraph(true);
+			if (event === "opened" || event === "contentsChanged")
+				void useGraphStore.getState().loadGraph(true);
 			if (event === "closeRequested") void closeApplication();
 		});
 		void subscription.ready.catch(console.error);

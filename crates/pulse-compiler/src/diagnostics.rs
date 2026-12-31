@@ -6,8 +6,14 @@ pub fn check(graph: &Graph) -> Vec<Error> {
         Ok(analysis) => analysis,
         Err(errors) => return errors,
     };
-    match Context::new(analysis) {
+    let mut errors = match Context::new(analysis) {
         Ok(mut context) => context.prepare_diagnostics(),
         Err(error) => vec![error],
+    };
+    if let Err(routine_errors) =
+        crate::generation::routines::render(graph, pulse_nodes::registry::standard())
+    {
+        errors.extend(routine_errors);
     }
+    errors
 }
