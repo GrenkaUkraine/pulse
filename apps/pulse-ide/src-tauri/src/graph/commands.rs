@@ -1,6 +1,9 @@
 use super::{GraphAction, GraphSnapshot, GraphState};
 use crate::project::events::{ProjectEvent, ProjectEvents};
-use pulse_core::project::{ProjectFolder, ProjectFolderSection};
+use pulse_core::{
+    graph::RoutineUsage,
+    project::{ProjectFolder, ProjectFolderSection},
+};
 use tauri::{Manager, State, WebviewWindow};
 use uuid::Uuid;
 
@@ -46,6 +49,25 @@ pub(crate) async fn apply_graph_action(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(crate) fn get_routine_usage(
+    state: State<'_, GraphState>,
+    graph_id: Uuid,
+    id: Uuid,
+) -> Result<RoutineUsage, String> {
+    let editor = state
+        .0
+        .lock()
+        .map_err(|_| "Graph state is unavailable".to_owned())?;
+    if editor.graph.id() != graph_id {
+        return Err("The active project has changed".to_owned());
+    }
+    editor
+        .graph
+        .routine_usage(id)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

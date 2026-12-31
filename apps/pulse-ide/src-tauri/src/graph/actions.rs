@@ -1,7 +1,7 @@
 use super::{GraphConnection, NodeInstance, pin_groups::edit_group_pin};
 use crate::ipc_value::{IpcValue, IpcVariable};
 use pulse_core::{
-    graph::{Graph, GraphComment, RoutinePortNode, RoutineSignature},
+    graph::{Graph, GraphComment, RoutinePortNode, RoutineSignature, RoutineUsage},
     node::{Node, NodePosition},
     port::PortDirection,
     project::{PinMode, ProjectFolder},
@@ -76,6 +76,15 @@ pub(crate) enum GraphAction {
     },
     UpdateRoutine {
         signature: RoutineSignature,
+    },
+    DeleteRoutine {
+        graph_id: Uuid,
+        id: Uuid,
+        expected: RoutineUsage,
+    },
+    DeleteProjectFolder {
+        graph_id: Uuid,
+        id: Uuid,
     },
     AddProjectFolder {
         folder: ProjectFolder,
@@ -181,6 +190,8 @@ impl GraphAction {
             self,
             Self::CreateRoutine { .. }
                 | Self::UpdateRoutine { .. }
+                | Self::DeleteRoutine { .. }
+                | Self::DeleteProjectFolder { .. }
                 | Self::SetProjectName { .. }
                 | Self::SetSerialBaudRate { .. }
                 | Self::SetPinName { .. }
@@ -211,6 +222,7 @@ impl GraphAction {
                 | Self::AddProjectFolder { .. }
                 | Self::RenameProjectFolder { .. }
                 | Self::MoveProjectFolder { .. }
+                | Self::DeleteProjectFolder { .. }
                 | Self::SetProjectName { .. }
         )
     }
@@ -316,6 +328,26 @@ pub(super) fn apply_edit(
             .map_err(|error| error.to_string())?,
         GraphAction::CreateRoutine { signature } => super::routines::create(graph, signature)?,
         GraphAction::UpdateRoutine { signature } => super::routines::update(graph, signature)?,
+        GraphAction::DeleteRoutine {
+            graph_id,
+            id,
+            expected,
+        } => {
+            if graph.id() != graph_id {
+                return Err("The active project has changed".to_owned());
+            }
+            graph
+                .remove_routine(id, expected)
+                .map_err(|error| error.to_string())?;
+        }
+        GraphAction::DeleteProjectFolder { graph_id, id } => {
+            if graph.id() != graph_id {
+                return Err("The active project has changed".to_owned());
+            }
+            graph
+                .remove_project_folder(id)
+                .map_err(|error| error.to_string())?;
+        }
         GraphAction::AddProjectFolder { folder } => graph
             .add_project_folder(folder)
             .map_err(|error| error.to_string())?,

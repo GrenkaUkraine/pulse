@@ -20,6 +20,9 @@ import type {
 	ProjectFolder,
 	ProjectFolderSection,
 } from "../project/project.types";
+import DeleteProjectItemDialog, {
+	type DeleteProjectTarget,
+} from "./DeleteProjectItemDialog";
 import {
 	type GeneratedEntry,
 	type GeneratedPreview,
@@ -102,6 +105,10 @@ export default function ProjectExplorer({
 		(state) =>
 			state.status === "ready" && !state.openingProject && !state.transitioning,
 	);
+	const [deleting, setDeleting] = useState<{
+		graphId: string;
+		target: DeleteProjectTarget;
+	} | null>(null);
 	const [folderEdit, setFolderEdit] = useState<{
 		graphId: string;
 		edit: FolderEdit;
@@ -203,6 +210,9 @@ export default function ProjectExplorer({
 							onEdit: (routine) => {
 								if (graphId) setRoutineEdit({ graphId, routine });
 							},
+							onDelete: (target) => {
+								if (graphId && editable) setDeleting({ graphId, target });
+							},
 						}}
 					/>
 					{showGenerated && (
@@ -245,6 +255,14 @@ export default function ProjectExplorer({
 					graphId={routineEdit.graphId}
 					folders={folders}
 					onClose={() => setRoutineEdit(null)}
+				/>
+			)}
+			{deleting?.graphId === graphId && (
+				<DeleteProjectItemDialog
+					key={deleting.target.id}
+					graphId={deleting.graphId}
+					target={deleting.target}
+					onClose={() => setDeleting(null)}
 				/>
 			)}
 			{folderEdit?.graphId === graphId && (

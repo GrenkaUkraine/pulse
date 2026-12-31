@@ -82,6 +82,13 @@ pub struct Routine {
     pub graph: Graph,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RoutineUsage {
+    pub call_nodes: usize,
+    pub wires: usize,
+}
+
 impl Graph {
     pub fn routines(&self) -> &[Routine] {
         &self.routines
@@ -156,6 +163,61 @@ impl Graph {
             }
         }
         Ok(())
+    }
+
+    pub fn routine_usage(&self, id: Uuid) -> Result<RoutineUsage, Error> {
+        if self.routine(id).is_none() {
+            return Err(Error::InvalidRoutine("Routine does not exist".to_owned()));
+        }
+        let type_id = RoutinePortNode::Call.type_id(id);
+        let graphs = std::iter::once(self).chain(
+            self.routines
+                .iter()
+                .filter(|routine| routine.signature.id != id)
+                .map(|routine| &routine.graph),
+        );
+        let mut usage = RoutineUsage::default();
+        for graph in graphs {
+            let calls: HashSet<_> = graph.call_nodes(&type_id).collect();
+            if !calls.is_empty() {
+                usage.call_nodes += calls.len();
+                usage.wires += graph
+                    .connections()
+                    .filter(|edge| {
+                        calls.contains(&edge.from_node()) || calls.contains(&edge.to_node())
+                    })
+                    .count();
+            }
+        }
+        Ok(usage)
+    }
+
+    pub fn remove_routine(&mut self, id: Uuid, expected: RoutineUsage) -> Result<(), Error> {
+        if self.routine_usage(id)? != expected {
+            return Err(Error::InvalidRoutine(
+                "Routine usage changed. Review the updated counts before deleting".to_owned(),
+            ));
+        }
+        self.routines.retain(|routine| routine.signature.id != id);
+        let type_id = RoutinePortNode::Call.type_id(id);
+        self.remove_call_nodes(&type_id);
+        for routine in &mut self.routines {
+            routine.graph.remove_call_nodes(&type_id);
+        }
+        Ok(())
+    }
+
+    fn call_nodes<'a>(&'a self, type_id: &'a str) -> impl Iterator<Item = Uuid> + 'a {
+        self.nodes()
+            .filter(move |node| node.node_type() == type_id)
+            .map(crate::node::Node::id)
+    }
+
+    fn remove_call_nodes(&mut self, type_id: &str) {
+        let ids: Vec<_> = self.call_nodes(type_id).collect();
+        for id in ids {
+            self.remove_node(id);
+        }
     }
 
     pub fn sync_event_context(&mut self) -> Result<(), Error> {

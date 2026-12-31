@@ -7,7 +7,7 @@ mod variables;
 mod wire_routes;
 
 pub use comments::GraphComment;
-pub use routines::{Routine, RoutineParameter, RoutinePortNode, RoutineSignature};
+pub use routines::{Routine, RoutineParameter, RoutinePortNode, RoutineSignature, RoutineUsage};
 
 use crate::{
     connection::Connection,
@@ -85,6 +85,31 @@ impl Graph {
     pub fn move_project_folder(&mut self, id: Uuid, parent_id: Option<Uuid>) -> Result<(), Error> {
         self.project
             .update_folder(id, |folder| folder.parent_id = parent_id)
+    }
+
+    pub fn remove_project_folder(&mut self, id: Uuid) -> Result<(), Error> {
+        let folders = self.project.folders();
+        if folders.iter().any(|folder| folder.parent_id == Some(id))
+            || self
+                .routines
+                .iter()
+                .any(|routine| routine.signature.folder_id == Some(id))
+        {
+            return Err(Error::InvalidProjectFolder(
+                "Only empty folders can be deleted".to_owned(),
+            ));
+        }
+        if !folders.iter().any(|folder| folder.id == id) {
+            return Err(Error::InvalidProjectFolder(
+                "Folder does not exist".to_owned(),
+            ));
+        }
+        let remaining = folders
+            .iter()
+            .filter(|folder| folder.id != id)
+            .cloned()
+            .collect();
+        self.set_project_folders(remaining)
     }
 
     pub fn set_project_name(&mut self, name: String) -> Result<(), Error> {

@@ -14,6 +14,7 @@ import type {
 	ProjectFolder,
 	ProjectFolderSection,
 } from "../project/project.types";
+import type { DeleteProjectTarget } from "./DeleteProjectItemDialog";
 
 export const folderSections = ["functions", "events"] as const;
 
@@ -25,10 +26,10 @@ export const folderSectionLabels: Record<ProjectFolderSection, string> = {
 export type FolderEdit = { kind: "rename" | "move"; id: string };
 type CreateFolder = (section: ProjectFolderSection, parentId: string) => void;
 
-export const routineLabels: Record<ProjectFolderSection, string> = {
+export const routineLabels = {
 	functions: "Function",
 	events: "Event",
-};
+} as const satisfies Record<ProjectFolderSection, string>;
 
 interface RoutineTree {
 	routines: RoutineSignature[];
@@ -36,6 +37,7 @@ interface RoutineTree {
 	onOpen: (id: string) => void;
 	onCreate: (section: ProjectFolderSection, folderId: string | null) => void;
 	onEdit: (routine: RoutineSignature) => void;
+	onDelete: (target: DeleteProjectTarget) => void;
 }
 
 type EditFolder = (edit: FolderEdit) => void;
@@ -216,6 +218,20 @@ function FolderRow({
 						>
 							Move to…
 						</DropdownMenu.Item>
+						<DropdownMenu.Separator />
+						<DropdownMenu.Item
+							color="red"
+							disabled={hasChildren}
+							onSelect={() =>
+								routines.onDelete({
+									kind: "folder",
+									id: folder.id,
+									name: folder.name,
+								})
+							}
+						>
+							Delete Folder…
+						</DropdownMenu.Item>
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
 			</div>
@@ -284,6 +300,20 @@ function RoutineRow({
 				<DropdownMenu.Content size="1" align="end">
 					<DropdownMenu.Item onSelect={() => tree.onEdit(routine)}>
 						Properties…
+					</DropdownMenu.Item>
+					<DropdownMenu.Separator />
+					<DropdownMenu.Item
+						color="red"
+						onSelect={() =>
+							tree.onDelete({
+								kind: "routine",
+								id: routine.id,
+								name: routine.name,
+								title: routineLabels[routine.section],
+							})
+						}
+					>
+						Delete {routineLabels[routine.section]}…
 					</DropdownMenu.Item>
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>

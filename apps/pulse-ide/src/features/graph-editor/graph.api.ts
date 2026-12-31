@@ -55,6 +55,11 @@ export interface RoutineSignature {
 	outputs: RoutineParameter[];
 }
 
+export interface RoutineUsage {
+	callNodes: number;
+	wires: number;
+}
+
 export interface GraphSnapshot {
 	id: string;
 	projectPath: string | null;
@@ -106,6 +111,13 @@ export type GraphAction =
 	| { type: "setSerialBaudRate"; baudRate: number | null }
 	| { type: "setPinName"; pin: string; name: string }
 	| { type: "updateRoutine"; signature: RoutineSignature }
+	| {
+			type: "deleteRoutine";
+			graphId: string;
+			id: string;
+			expected: RoutineUsage;
+	  }
+	| { type: "deleteProjectFolder"; graphId: string; id: string }
 	| { type: "addProjectFolder"; folder: ProjectFolder }
 	| { type: "renameProjectFolder"; id: string; name: string }
 	| { type: "moveProjectFolder"; id: string; parentId: string | null }
@@ -166,4 +178,11 @@ export function openRoutineGraph(
 	id: string | null,
 ): Promise<GraphSnapshot> {
 	return invoke("open_routine", { graphId, id });
+}
+
+export function getRoutineUsage(
+	graphId: string,
+	id: string,
+): Promise<RoutineUsage> {
+	return invoke("get_routine_usage", { graphId, id });
 }

@@ -50,6 +50,7 @@ impl EditorState {
                     self.graph = previous;
                     return Err(error);
                 }
+                self.clear_missing_active_routine();
                 if self.graph != previous {
                     if affects_diagnostics {
                         self.invalidate_diagnostics();
@@ -70,14 +71,18 @@ impl EditorState {
 
     fn restore(&mut self, entry: &mut HistoryEntry) {
         std::mem::swap(&mut self.graph, &mut entry.graph);
+        self.clear_missing_active_routine();
+        if entry.affects_diagnostics {
+            self.invalidate_diagnostics();
+        }
+    }
+
+    fn clear_missing_active_routine(&mut self) {
         if self
             .active_routine
             .is_some_and(|id| self.graph.routine(id).is_none())
         {
             self.active_routine = None;
-        }
-        if entry.affects_diagnostics {
-            self.invalidate_diagnostics();
         }
     }
 }

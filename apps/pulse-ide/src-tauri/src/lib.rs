@@ -77,6 +77,7 @@ pub fn run() {
             project::preview_project_files,
             catalog::get_node_catalog,
             graph::get_graph,
+            graph::get_routine_usage,
             graph::open_routine,
             graph::create_project_item,
             graph::apply_graph_action
