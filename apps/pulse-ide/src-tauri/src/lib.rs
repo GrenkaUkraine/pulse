@@ -11,7 +11,20 @@ mod windows;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(graph::GraphState::default())
+        .setup(|app| {
+            use tauri::Manager;
+            let recovery = app
+                .path()
+                .app_local_data_dir()
+                .map_err(|error| error.to_string())
+                .and_then(|directory| {
+                    project::recovery::RecoveryStore::new(directory.join("recovery"))
+                })
+                .map_err(|error| eprintln!("Project recovery is unavailable: {error}"))
+                .ok();
+            app.manage(graph::GraphState::with_recovery(recovery));
+            Ok(())
+        })
         .manage(project::events::ProjectEvents::default())
         .on_window_event(|window, event| {
             if window.label() == "main"
@@ -53,6 +66,9 @@ pub fn run() {
             project::events::watch_project_events,
             project::events::unwatch_project_events,
             project::events::close_main_window,
+            project::recovery::get_recovery_draft,
+            project::recovery::restore_recovery_draft,
+            project::recovery::discard_recovery_draft,
             project::close_project,
             project::create_project,
             project::save_project,

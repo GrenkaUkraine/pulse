@@ -1,5 +1,6 @@
 pub(crate) mod events;
 mod file;
+pub(crate) mod recovery;
 
 use crate::graph::{GraphSnapshot, GraphState};
 use pulse_core::graph::Graph;
@@ -34,6 +35,10 @@ pub(crate) fn save(graph: &Graph, path: &Path) -> Result<(), String> {
         return Err("Choose an absolute .pulse project file path".to_owned());
     }
     let data = file::serialize(graph)?;
+    write_atomic(path, &data)
+}
+
+pub(super) fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
     let directory = path
         .parent()
         .ok_or_else(|| "Project folder is unavailable".to_owned())?;
@@ -43,7 +48,7 @@ pub(crate) fn save(graph: &Graph, path: &Path) -> Result<(), String> {
         .create_new(true)
         .open(&temporary)
         .map_err(|error| format!("Cannot create temporary project file: {error}"))?;
-    let result = file.write_all(&data).and_then(|_| file.sync_all());
+    let result = file.write_all(data).and_then(|_| file.sync_all());
     drop(file);
     let result = result.and_then(|_| fs::rename(&temporary, path));
     if let Err(error) = result {

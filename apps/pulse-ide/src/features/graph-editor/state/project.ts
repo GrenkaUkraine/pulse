@@ -6,6 +6,7 @@ import {
 	saveProject,
 	selectSaveProjectFile,
 } from "../../project/project.api";
+import { recoverAtStartup } from "../../project/project.recovery";
 import { useRecentProjectsStore } from "../../project/recent-projects.store";
 import { type GraphSnapshot, getGraph } from "../graph.api";
 import type {
@@ -14,6 +15,13 @@ import type {
 	GraphSession,
 	GraphState,
 } from "./types";
+
+async function ensureCatalog(reload: boolean) {
+	const catalog = useCatalogStore.getState();
+	await catalog.loadCatalog(reload);
+	const { status, error } = useCatalogStore.getState();
+	if (status !== "ready") throw new Error(error ?? "Catalog is unavailable");
+}
 
 export function createProjectActions(
 	access: GraphAccess,
@@ -44,13 +52,10 @@ export function createProjectActions(
 			set({ status: "loading" });
 			const job = session.queue.then(async () => {
 				try {
-					await useCatalogStore.getState().loadCatalog(reload);
-					if (useCatalogStore.getState().status !== "ready") {
-						throw new Error(
-							useCatalogStore.getState().error ?? "Catalog is unavailable",
-						);
-					}
-					const snapshot = await getGraph();
+					await ensureCatalog(reload);
+					const recovered = reload ? undefined : await recoverAtStartup();
+					if (recovered) await ensureCatalog(true);
+					const snapshot = recovered ?? (await getGraph());
 					if (reload) {
 						session.pendingConnections.clear();
 						session.pendingPositions.clear();
@@ -74,12 +79,7 @@ export function createProjectActions(
 					set({ status: "loading" });
 					const snapshot = await openProject(path);
 					opened = true;
-					await useCatalogStore.getState().loadCatalog(true);
-					if (useCatalogStore.getState().status !== "ready") {
-						throw new Error(
-							useCatalogStore.getState().error ?? "Catalog is unavailable",
-						);
-					}
+					await ensureCatalog(true);
 					session.pendingConnections.clear();
 					session.pendingPositions.clear();
 					session.confirmedIds.clear();

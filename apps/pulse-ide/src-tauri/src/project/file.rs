@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ProjectFile {
+pub(super) struct ProjectFile {
     format_version: u32,
     name: String,
     board_id: String,
@@ -56,7 +56,7 @@ impl From<&Graph> for ProjectFile {
 }
 
 impl ProjectFile {
-    fn into_graph(self) -> Result<Graph, String> {
+    pub(super) fn into_graph(self) -> Result<Graph, String> {
         if self.format_version != 1 {
             return Err(format!(
                 "Unsupported project format version: {}",

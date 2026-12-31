@@ -62,5 +62,8 @@ pub(crate) fn close_main_window(app: AppHandle) -> Result<(), String> {
     app.get_webview_window("main")
         .ok_or_else(|| "Main window is unavailable".to_owned())?
         .destroy()
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    app.state::<crate::graph::GraphState>()
+        .clear_current_recovery();
+    Ok(())
 }
