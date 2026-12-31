@@ -1,6 +1,9 @@
 use crate::graph::{GraphConnection, NodeInstance};
 use pulse_core::variable::Variable;
-use pulse_core::{graph::Graph, project::ProjectPin};
+use pulse_core::{
+    graph::{Graph, GraphComment},
+    project::ProjectPin,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -24,6 +27,8 @@ struct ProjectFile {
 struct ProjectGraph {
     id: Uuid,
     nodes: Vec<NodeInstance>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    comments: Vec<GraphComment>,
     connections: Vec<GraphConnection>,
 }
 
@@ -43,6 +48,7 @@ impl From<&Graph> for ProjectFile {
             graph: ProjectGraph {
                 id: graph.id(),
                 nodes: NodeInstance::from_graph(graph),
+                comments: graph.comments().to_vec(),
                 connections: GraphConnection::from_graph(graph),
             },
         }
@@ -85,6 +91,11 @@ impl ProjectFile {
         for instance in self.graph.nodes {
             graph
                 .add_node(instance.into_node(board)?)
+                .map_err(|error| error.to_string())?;
+        }
+        for comment in self.graph.comments {
+            graph
+                .add_comment(comment)
                 .map_err(|error| error.to_string())?;
         }
         for connection in self.graph.connections {

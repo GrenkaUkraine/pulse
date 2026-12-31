@@ -5,6 +5,7 @@ import type { ProjectSettings } from "../../project/project.types";
 import type { VariableDefinition } from "../../variables/variable.types";
 import type {
 	GraphAction,
+	GraphComment,
 	GraphSnapshot,
 	PulseEdgeType,
 	WirePoint,
@@ -22,6 +23,7 @@ export interface GraphState {
 	project: ProjectSettings | null;
 	nodes: PulseNodeType[];
 	edges: PulseEdgeType[];
+	comments: GraphComment[];
 	wirePointPreview: WirePoint | null;
 	canUndo: boolean;
 	canRedo: boolean;

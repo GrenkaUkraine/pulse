@@ -35,9 +35,11 @@ export interface NodeCreationRequest {
 
 export default function NodeCreationMenu({
 	request,
+	onAddComment,
 	onClose,
 }: {
 	request: NodeCreationRequest;
+	onAddComment: () => void;
 	onClose: () => void;
 }) {
 	const flow = useStoreApi();
@@ -224,7 +226,7 @@ export default function NodeCreationMenu({
 					</TextField.Slot>
 				</TextField.Root>
 				{!request.from && (
-					<div className="mt-ui-2 flex gap-ui-1 border-b border-ui-border pb-ui-2">
+					<div className="mt-ui-2 flex flex-wrap gap-ui-1 border-b border-ui-border pb-ui-2">
 						<button
 							type="button"
 							className="rounded-ui-1 px-ui-2 py-ui-1 text-xs hover:bg-ui-gray-4 disabled:opacity-50"
@@ -245,6 +247,16 @@ export default function NodeCreationMenu({
 							}}
 						>
 							Select All
+						</button>
+						<button
+							type="button"
+							className="rounded-ui-1 px-ui-2 py-ui-1 text-xs hover:bg-ui-gray-4"
+							onClick={() => {
+								onAddComment();
+								onClose();
+							}}
+						>
+							Add Comment
 						</button>
 					</div>
 				)}

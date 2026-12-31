@@ -1,7 +1,7 @@
 use super::{GraphConnection, NodeInstance, pin_groups::edit_group_pin};
 use crate::ipc_value::{IpcValue, IpcVariable};
 use pulse_core::{
-    graph::Graph,
+    graph::{Graph, GraphComment},
     node::{Node, NodePosition},
     port::PortDirection,
     project::PinMode,
@@ -98,6 +98,21 @@ pub(crate) enum GraphAction {
         nodes: Vec<NodeInstance<IpcValue>>,
         edges: Vec<GraphConnection>,
     },
+    AddComment {
+        comment: GraphComment,
+    },
+    RenameComment {
+        id: Uuid,
+        title: String,
+    },
+    MoveComment {
+        id: Uuid,
+        position: NodePosition,
+        node_ids: HashSet<Uuid>,
+    },
+    RemoveComment {
+        id: Uuid,
+    },
     MoveNodes {
         nodes: Vec<NodeMove>,
     },
@@ -144,6 +159,10 @@ impl GraphAction {
         !matches!(
             self,
             Self::MoveNodes { .. }
+                | Self::AddComment { .. }
+                | Self::RenameComment { .. }
+                | Self::MoveComment { .. }
+                | Self::RemoveComment { .. }
                 | Self::AddWirePoint { .. }
                 | Self::MoveWirePoint { .. }
                 | Self::RemoveWirePoint { .. }
@@ -279,6 +298,20 @@ pub(super) fn apply_edit(graph: &mut Graph, action: GraphAction) -> Result<(), S
                 edge.add_to(graph)?;
             }
         }
+        GraphAction::AddComment { comment } => graph
+            .add_comment(comment)
+            .map_err(|error| error.to_string())?,
+        GraphAction::RenameComment { id, title } => graph
+            .rename_comment(id, &title)
+            .map_err(|error| error.to_string())?,
+        GraphAction::MoveComment {
+            id,
+            position,
+            node_ids,
+        } => graph
+            .move_comment(id, position, &node_ids)
+            .map_err(|error| error.to_string())?,
+        GraphAction::RemoveComment { id } => graph.remove_comment(id),
         GraphAction::MoveNodes { nodes } => {
             for movement in &nodes {
                 movement

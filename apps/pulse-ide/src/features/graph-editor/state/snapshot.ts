@@ -97,6 +97,7 @@ export function snapshotState(
 		project: snapshot.project,
 		nodes,
 		edges,
+		comments: snapshot.comments,
 		canUndo: snapshot.canUndo,
 		canRedo: snapshot.canRedo,
 		dirty: snapshot.dirty,

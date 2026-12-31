@@ -29,6 +29,7 @@ import {
 	variableDropConnection,
 } from "../variables/variable-drag";
 import { findNodePin, getConnectionLimits } from "./connection-preview";
+import GraphComments, { type CommentPreview } from "./GraphComments";
 import GraphControls from "./GraphControls";
 import GraphMiniMap from "./GraphMiniMap";
 import type { NewNodeConnection } from "./graph.api";
@@ -54,20 +55,30 @@ const nodeCommands = [
 
 export default function GraphEditor() {
 	const [miniMapOpen, setMiniMapOpen] = useState(true);
+	const [commentPreview, setCommentPreview] = useState<CommentPreview | null>(
+		null,
+	);
 	const [creation, setCreation] = useState<NodeCreationRequest | null>(null);
 	const [context, setContext] = useState<{
 		graphId: string;
 		edgeId?: string;
 		segment?: number;
 		pointId?: string;
+		commentId?: string;
 		position: XYPosition;
 	} | null>(null);
 	const graphSurface = useRef<HTMLDivElement>(null);
-	const { screenToFlowPosition } = useReactFlow();
+	const { getNodesBounds, screenToFlowPosition } = useReactFlow();
 	const flow = useStoreApi();
 	const { cutting, handlers } = useWireCutting();
 	const graphId = useGraphStore((state) => state.graphId);
 	const nodes = useGraphStore((state) => state.nodes);
+	const visibleNodes = commentPreview
+		? nodes.map((node) => {
+				const position = commentPreview.nodes.get(node.id);
+				return position ? { ...node, position } : node;
+			})
+		: nodes;
 	const edges = useGraphStore((state) => state.edges);
 	const onNodesChange = useGraphStore((state) => state.onNodesChange);
 	const onEdgesChange = useGraphStore((state) => state.onEdgesChange);
@@ -219,6 +230,7 @@ export default function GraphEditor() {
 			edgeId?: string;
 			segment?: number;
 			pointId?: string;
+			commentId?: string;
 		},
 	) {
 		const state = useGraphStore.getState();
@@ -248,6 +260,25 @@ export default function GraphEditor() {
 		});
 	}
 
+	function addComment(position: XYPosition, includeSelection = false) {
+		const selected = includeSelection
+			? useGraphStore.getState().nodes.filter((node) => node.selected)
+			: [];
+		const bounds = selected.length
+			? getNodesBounds(selected.map(({ id }) => id))
+			: null;
+		void mutate({
+			type: "addComment",
+			comment: {
+				id: crypto.randomUUID(),
+				title: "Comment",
+				position: bounds ? { x: bounds.x - 20, y: bounds.y - 42 } : position,
+				width: bounds ? Math.max(bounds.width + 40, 180) : 260,
+				height: bounds ? bounds.height + 62 : 150,
+			},
+		});
+	}
+
 	return (
 		<PanelContainer
 			hasPadding={false}
@@ -269,8 +300,13 @@ export default function GraphEditor() {
 							const pointId = event.target
 								.closest("[data-wire-point]")
 								?.getAttribute("data-wire-point");
+							const commentId = event.target
+								.closest("[data-graph-comment]")
+								?.getAttribute("data-graph-comment");
 							if (pointId) {
 								openContext(event, { pointId });
+							} else if (commentId) {
+								openContext(event, { commentId });
 							} else if (
 								!event.target.closest(
 									".react-flow__node, .react-flow__edge, .react-flow__nodesselection-rect",
@@ -309,7 +345,7 @@ export default function GraphEditor() {
 								navigator.userAgent.includes("Linux") && "pulse-graph-linux",
 							)}
 							proOptions={{ hideAttribution: true }}
-							nodes={nodes}
+							nodes={visibleNodes}
 							nodeTypes={nodeTypes}
 							edges={edges}
 							edgeTypes={edgeTypes}
@@ -384,6 +420,10 @@ export default function GraphEditor() {
 							/>
 							<GraphControls />
 							<WirePoints />
+							<GraphComments
+								preview={commentPreview}
+								onPreview={setCommentPreview}
+							/>
 							{activeCreation?.wire && (
 								<ViewportPortal>
 									<svg
@@ -412,7 +452,20 @@ export default function GraphEditor() {
 							graphSurface.current?.focus({ preventScroll: true });
 						}}
 					>
-						{context.pointId ? (
+						{context.commentId ? (
+							<ContextMenu.Item
+								color="red"
+								onSelect={() => {
+									if (context.commentId)
+										void mutate({
+											type: "removeComment",
+											id: context.commentId,
+										});
+								}}
+							>
+								Delete Comment
+							</ContextMenu.Item>
+						) : context.pointId ? (
 							<ContextMenu.Item
 								color="red"
 								onSelect={() => {
@@ -454,15 +507,23 @@ export default function GraphEditor() {
 								</ContextMenu.Item>
 							</>
 						) : (
-							nodeCommands.map((command) => (
+							<>
 								<ContextMenu.Item
-									key={command.id}
-									color={command.id === "delete" ? "red" : undefined}
-									onSelect={() => runApplicationCommand(command.id)}
+									onSelect={() => addComment(context.position, true)}
 								>
-									{command.label}
+									Add Comment
 								</ContextMenu.Item>
-							))
+								<ContextMenu.Separator />
+								{nodeCommands.map((command) => (
+									<ContextMenu.Item
+										key={command.id}
+										color={command.id === "delete" ? "red" : undefined}
+										onSelect={() => runApplicationCommand(command.id)}
+									>
+										{command.label}
+									</ContextMenu.Item>
+								))}
+							</>
 						)}
 					</ContextMenu.Content>
 				)}
@@ -471,6 +532,7 @@ export default function GraphEditor() {
 				<NodeCreationMenu
 					key={`${activeCreation.client.x}:${activeCreation.client.y}:${activeCreation.from?.nodeId ?? ""}:${activeCreation.from?.portId ?? ""}`}
 					request={activeCreation}
+					onAddComment={() => addComment(activeCreation.position)}
 					onClose={() =>
 						setCreation((current) =>
 							current === activeCreation ? null : current,

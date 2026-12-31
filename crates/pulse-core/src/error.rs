@@ -8,6 +8,8 @@ pub enum Error {
     InvalidPinGroup(String),
     InvalidNodePosition,
     InvalidWireRoute,
+    InvalidCommentBounds,
+    CommentNotFound(Uuid),
     ConnectionNotFound(Uuid),
     WirePointNotFound(Uuid),
     VariableNotFound(Uuid),
@@ -40,6 +42,10 @@ impl fmt::Display for Error {
             Self::InvalidNodePosition => {
                 formatter.write_str("Node coordinates must be finite numbers")
             }
+            Self::InvalidCommentBounds => {
+                formatter.write_str("Comment bounds must be finite and positive")
+            }
+            Self::CommentNotFound(id) => write!(formatter, "comment `{id}` does not exist"),
             Self::InvalidWireRoute => formatter.write_str("invalid wire route"),
             Self::ConnectionNotFound(id) => write!(formatter, "connection `{id}` does not exist"),
             Self::WirePointNotFound(id) => write!(formatter, "wire point `{id}` does not exist"),

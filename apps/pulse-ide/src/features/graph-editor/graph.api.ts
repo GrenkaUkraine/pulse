@@ -25,6 +25,14 @@ export interface GraphConnection {
 	route?: WirePoint[];
 }
 
+export interface GraphComment {
+	id: string;
+	title: string;
+	position: XYPosition;
+	width: number;
+	height: number;
+}
+
 export interface GraphSnapshot {
 	id: string;
 	projectPath: string | null;
@@ -33,6 +41,7 @@ export interface GraphSnapshot {
 	variableNodeDefinitions: NodeDefinition[];
 	nodes: NodeInstance[];
 	edges: GraphConnection[];
+	comments: GraphComment[];
 	canUndo: boolean;
 	canRedo: boolean;
 	dirty: boolean;
@@ -83,6 +92,10 @@ export type GraphAction =
 			position: NodeInstance["position"];
 			connection?: NewNodeConnection;
 	  }
+	| { type: "addComment"; comment: GraphComment }
+	| { type: "renameComment"; id: string; title: string }
+	| { type: "moveComment"; id: string; position: XYPosition; nodeIds: string[] }
+	| { type: "removeComment"; id: string }
 	| { type: "moveNodes"; nodes: Pick<NodeInstance, "id" | "position">[] }
 	| { type: "setValue"; nodeId: string; portId: string; value: PinValue }
 	| { type: "deleteElements"; nodeIds: string[]; edgeIds: string[] }

@@ -1,4 +1,4 @@
-use super::Graph;
+use super::{Graph, GraphComment};
 use crate::{
     connection::Connection, node::Node, non_empty_string::NonEmptyString, project::ProjectSettings,
     variable::Variable,
@@ -19,6 +19,8 @@ impl<'de> Deserialize<'de> for Graph {
             project: ProjectSettings,
             #[serde(default)]
             variables: Vec<Variable>,
+            #[serde(default)]
+            comments: Vec<GraphComment>,
             nodes: HashMap<Uuid, Node>,
             connections: HashMap<Uuid, Connection>,
             connection_order: Vec<Uuid>,
@@ -29,6 +31,7 @@ impl<'de> Deserialize<'de> for Graph {
             name,
             project,
             variables,
+            comments,
             mut nodes,
             connections,
             connection_order,
@@ -49,11 +52,15 @@ impl<'de> Deserialize<'de> for Graph {
             name,
             project,
             variables: Vec::new(),
+            comments: Vec::new(),
             nodes,
             connections: HashMap::with_capacity(connections.len()),
             connection_order: Vec::new(),
         };
 
+        for comment in comments {
+            graph.add_comment(comment).map_err(D::Error::custom)?;
+        }
         for variable in variables {
             graph.add_variable(variable).map_err(D::Error::custom)?;
         }

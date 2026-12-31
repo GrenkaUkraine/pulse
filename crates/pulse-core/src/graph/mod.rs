@@ -1,8 +1,11 @@
+mod comments;
 mod connections;
 mod nodes;
 mod serde;
 mod variables;
 mod wire_routes;
+
+pub use comments::GraphComment;
 
 use crate::{
     connection::Connection,
@@ -22,6 +25,8 @@ pub struct Graph {
     name: NonEmptyString,
     project: ProjectSettings,
     variables: Vec<Variable>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    comments: Vec<GraphComment>,
     nodes: HashMap<Uuid, Node>,
     connections: HashMap<Uuid, Connection>,
     connection_order: Vec<Uuid>,
@@ -34,6 +39,7 @@ impl Graph {
             name: NonEmptyString::new(name, "graph name")?,
             project: ProjectSettings::default(),
             variables: Vec::new(),
+            comments: Vec::new(),
             nodes: HashMap::new(),
             connections: HashMap::new(),
             connection_order: Vec::new(),
