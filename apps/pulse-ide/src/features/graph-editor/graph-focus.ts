@@ -1,4 +1,10 @@
-import { type FitView, useReactFlow, useStoreApi } from "@xyflow/react";
+import {
+	type FitView,
+	useNodesInitialized,
+	useReactFlow,
+	useStoreApi,
+} from "@xyflow/react";
+import { useEffect } from "react";
 import { useGraphStore } from "./graph.store";
 
 export interface GraphFocusRequest {
@@ -31,6 +37,54 @@ export function focusGraphNodes(ids: string[], fitView: FitView) {
 		duration: 200,
 	});
 	return true;
+}
+
+export function useGraphFocusRequest(
+	focusRequest: GraphFocusRequest | null,
+	onFocusHandled: (request: GraphFocusRequest) => void,
+) {
+	const { fitView, viewportInitialized } = useReactFlow();
+	const nodesInitialized = useNodesInitialized();
+	const graphId = useGraphStore(
+		(state) => state.activeRoutine ?? state.graphId,
+	);
+	const nodeCount = useGraphStore((state) => state.nodes.length);
+	const status = useGraphStore((state) => state.status);
+
+	useEffect(() => {
+		if (!focusRequest || status !== "ready") return;
+		if (focusRequest.graphId !== graphId || !nodeCount) {
+			onFocusHandled(focusRequest);
+			return;
+		}
+		if (!nodesInitialized || !viewportInitialized) return;
+		const frame = requestAnimationFrame(() => {
+			const current = useGraphStore.getState();
+			if (
+				(current.activeRoutine ?? current.graphId) !== focusRequest.graphId ||
+				current.status !== "ready" ||
+				current.openingProject ||
+				current.transitioning
+			) {
+				onFocusHandled(focusRequest);
+				return;
+			}
+			if (!focusGraphNodes(focusRequest.nodeIds, fitView)) {
+				void fitView({ padding: 0.2, duration: 200 });
+			}
+			onFocusHandled(focusRequest);
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [
+		fitView,
+		focusRequest,
+		graphId,
+		nodeCount,
+		nodesInitialized,
+		onFocusHandled,
+		status,
+		viewportInitialized,
+	]);
 }
 
 export function useGraphNodePlacement() {

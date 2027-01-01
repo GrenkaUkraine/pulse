@@ -5,7 +5,6 @@ import {
 	type Edge,
 	type NodeTypes,
 	ReactFlow,
-	useNodesInitialized,
 	useReactFlow,
 	type XYPosition,
 } from "@xyflow/react";
@@ -18,7 +17,7 @@ import GraphContextMenu, { useGraphContextMenu } from "./GraphContextMenu";
 import GraphControls from "./GraphControls";
 import GraphMiniMap from "./GraphMiniMap";
 import { useGraphStore } from "./graph.store";
-import { focusGraphNodes, type GraphFocusRequest } from "./graph-focus";
+import { type GraphFocusRequest, useGraphFocusRequest } from "./graph-focus";
 import NodeCreationMenu from "./NodeCreationMenu";
 import PulseConnectionLine, { PendingConnection } from "./PulseConnectionLine";
 import PulseEdge from "./PulseEdge";
@@ -43,8 +42,7 @@ export default function GraphEditor({
 		null,
 	);
 	const graphSurface = useRef<HTMLDivElement>(null);
-	const { fitView, getNodesBounds, viewportInitialized } = useReactFlow();
-	const nodesInitialized = useNodesInitialized();
+	const { getNodesBounds } = useReactFlow();
 	const { cutting, handlers } = useWireCutting();
 	const graphId = useGraphStore(
 		(state) => state.activeRoutine ?? state.graphId,
@@ -82,40 +80,7 @@ export default function GraphEditor({
 		void loadGraph();
 	}, [loadGraph]);
 
-	useEffect(() => {
-		if (!focusRequest || status !== "ready") return;
-		if (focusRequest.graphId !== graphId || !nodes.length) {
-			onFocusHandled(focusRequest);
-			return;
-		}
-		if (!nodesInitialized || !viewportInitialized) return;
-		const frame = requestAnimationFrame(() => {
-			const current = useGraphStore.getState();
-			if (
-				(current.activeRoutine ?? current.graphId) !== focusRequest.graphId ||
-				current.status !== "ready" ||
-				current.openingProject ||
-				current.transitioning
-			) {
-				onFocusHandled(focusRequest);
-				return;
-			}
-			if (!focusGraphNodes(focusRequest.nodeIds, fitView)) {
-				void fitView({ padding: 0.2, duration: 200 });
-			}
-			onFocusHandled(focusRequest);
-		});
-		return () => cancelAnimationFrame(frame);
-	}, [
-		fitView,
-		focusRequest,
-		graphId,
-		nodes.length,
-		nodesInitialized,
-		onFocusHandled,
-		status,
-		viewportInitialized,
-	]);
+	useGraphFocusRequest(focusRequest, onFocusHandled);
 
 	const canConnect = useCallback(
 		(connection: Connection | Edge) =>
