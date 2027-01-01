@@ -1,6 +1,7 @@
 use super::{
     GeneratedProject,
     execution::{chain, line},
+    routines::RoutineFile,
 };
 use crate::{
     context::{Context, constant_or_pin},
@@ -8,6 +9,7 @@ use crate::{
     validation,
 };
 use pulse_core::{graph::Graph, project::PinMode, variable::VariableStorage};
+use std::collections::BTreeSet;
 
 pub fn generate_project_with_registry(
     graph: &Graph,
@@ -23,11 +25,6 @@ pub fn generate_project_with_registry(
     context
         .used_modules
         .extend(routines.modules.iter().cloned());
-    for declaration in routines.main_declarations {
-        if !context.declarations.contains(&declaration) {
-            context.declarations.push(declaration);
-        }
-    }
     for initializer in routines.setup_initializers {
         if !context.setup.contains(&initializer) {
             context.setup.push(initializer);
@@ -44,53 +41,51 @@ pub fn generate_project_with_registry(
                 .unwrap_or(graph.id()),
             message,
         })?;
-    let mut headers =
-        std::collections::BTreeSet::from(["Arduino.h".to_owned(), "stdint.h".to_owned()]);
+    let mut headers = BTreeSet::from(["Arduino.h".to_owned(), "stdint.h".to_owned()]);
     headers.extend(modules.headers);
-    if !routines.function_header.is_empty() {
-        headers.insert("pulse_functions.h".to_owned());
-        let includes = headers
-            .iter()
-            .map(|header| format!("#include <{header}>\n"))
-            .collect::<String>();
+    let units = [
+        ("pulse_functions", routines.functions),
+        ("pulse_events", routines.events),
+    ];
+    for (name, unit) in &units {
+        if !unit.header.is_empty() {
+            headers.insert(format!("{name}.h"));
+        }
+    }
+    let (variables, shared_variables) = project_variables(graph, &context, &units);
+    for (name, unit) in units {
+        if unit.header.is_empty() {
+            continue;
+        }
+        let mut source = includes(&headers, !unit.variables.is_empty());
+        if !unit.private_prototypes.is_empty() {
+            source.push_str(&unit.private_prototypes);
+            source.push('\n');
+        }
+        if !unit.declarations.is_empty() {
+            for declaration in unit.declarations {
+                source.push_str(&declaration);
+                source.push('\n');
+            }
+            source.push('\n');
+        }
+        source.push_str(&unit.source);
+        modules
+            .files
+            .insert(format!("include/{name}.h"), unit.header);
+        modules.files.insert(format!("src/{name}.cpp"), source);
+    }
+    let mut source = includes(&headers, !shared_variables.is_empty());
+    if !shared_variables.is_empty() {
         modules.files.insert(
-            "include/pulse_functions.h".to_owned(),
-            routines.function_header,
-        );
-        modules.files.insert(
-            "src/pulse_functions.cpp".to_owned(),
-            format!("{includes}\n{}", routines.function_source),
+            "include/pulse_project.h".to_owned(),
+            format!(
+                "#pragma once\n#include <Arduino.h>\n#include <stdint.h>\n\n{shared_variables}"
+            ),
         );
     }
-    let mut source = headers
-        .into_iter()
-        .map(|header| format!("#include <{header}>\n"))
-        .collect::<String>();
-    source.push('\n');
-    for variable in graph.variables() {
-        let constant = constant_or_pin(variable.initial_value().clone())
-            .expect("variables do not support board pins");
-        let cpp_type = constant.data_type().cpp();
-        let initial = constant.code();
-        let name = &context.variable_names[&variable.id()];
-        let declaration = match variable.storage() {
-            VariableStorage::Variable => format!("static {cpp_type} {name} = {initial};"),
-            VariableStorage::Constant => format!("static const {cpp_type} {name} = {initial};"),
-            VariableStorage::Constexpr => {
-                format!("static constexpr {cpp_type} {name} = {initial};")
-            }
-            VariableStorage::Macro => {
-                if matches!(constant, pulse_codegen::expression::Constant::String(_)) {
-                    format!("#define {name} ({cpp_type}({initial}))")
-                } else {
-                    format!("#define {name} ({initial})")
-                }
-            }
-        };
-        source.push_str(&declaration);
-        source.push('\n');
-    }
-    if !graph.variables().is_empty() {
+    if !variables.is_empty() {
+        source.push_str(&variables);
         source.push('\n');
     }
     for declaration in &context.declarations {
@@ -100,11 +95,6 @@ pub fn generate_project_with_registry(
     if !context.declarations.is_empty() {
         source.push('\n');
     }
-    if !routines.event_prototypes.is_empty() {
-        source.push_str(&routines.event_prototypes);
-        source.push('\n');
-    }
-    source.push_str(&routines.main_source);
     source.push_str("void setup() {\n");
     local_declarations(&mut source, &context.setup_declarations);
     for pin in &board.pins {
@@ -131,6 +121,74 @@ pub fn generate_project_with_registry(
         files: modules.files,
         libraries: modules.libraries.into_iter().collect(),
     })
+}
+
+fn includes(headers: &BTreeSet<String>, shared_variables: bool) -> String {
+    let mut source = headers
+        .iter()
+        .map(|header| format!("#include <{header}>\n"))
+        .collect::<String>();
+    if shared_variables {
+        source.push_str("#include <pulse_project.h>\n");
+    }
+    source.push('\n');
+    source
+}
+
+fn project_variables(
+    graph: &Graph,
+    context: &Context<'_>,
+    units: &[(&str, RoutineFile)],
+) -> (String, String) {
+    let mut definitions = String::new();
+    let mut shared_declarations = String::new();
+    for variable in graph.variables() {
+        let constant = constant_or_pin(variable.initial_value().clone())
+            .expect("variables do not support board pins");
+        let cpp_type = constant.data_type().cpp();
+        let initial = constant.code();
+        let id = variable.id();
+        let name = &context.variable_names[&id];
+        let shared = units.iter().any(|(_, unit)| unit.variables.contains(&id));
+        match variable.storage() {
+            VariableStorage::Variable | VariableStorage::Constant => {
+                let qualifier = if variable.storage() == VariableStorage::Constant {
+                    "const "
+                } else {
+                    ""
+                };
+                let declaration = format!("{qualifier}{cpp_type} {name}");
+                let linkage = if shared {
+                    shared_declarations.push_str(&format!("extern {declaration};\n"));
+                    ""
+                } else {
+                    "static "
+                };
+                definitions.push_str(&format!("{linkage}{declaration} = {initial};\n"));
+            }
+            storage @ (VariableStorage::Constexpr | VariableStorage::Macro) => {
+                let target = if shared {
+                    &mut shared_declarations
+                } else {
+                    &mut definitions
+                };
+                if storage == VariableStorage::Constexpr {
+                    target.push_str(&format!(
+                        "static constexpr {cpp_type} {name} = {initial};\n"
+                    ));
+                } else {
+                    let value =
+                        if matches!(constant, pulse_codegen::expression::Constant::String(_)) {
+                            format!("{cpp_type}({initial})")
+                        } else {
+                            initial
+                        };
+                    target.push_str(&format!("#define {name} ({value})\n"));
+                }
+            }
+        }
+    }
+    (definitions, shared_declarations)
 }
 
 pub(super) fn local_declarations(source: &mut String, declarations: &[String]) {

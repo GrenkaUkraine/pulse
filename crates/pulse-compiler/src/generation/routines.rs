@@ -11,13 +11,32 @@ use uuid::Uuid;
 
 #[derive(Default)]
 pub(crate) struct Routines {
-    pub function_header: String,
-    pub function_source: String,
-    pub event_prototypes: String,
-    pub main_source: String,
-    pub main_declarations: Vec<String>,
+    pub functions: RoutineFile,
+    pub events: RoutineFile,
     pub setup_initializers: Vec<String>,
     pub modules: BTreeSet<String>,
+}
+
+#[derive(Default)]
+pub(crate) struct RoutineFile {
+    pub header: String,
+    pub source: String,
+    pub private_prototypes: String,
+    pub declarations: BTreeSet<String>,
+    pub variables: BTreeSet<Uuid>,
+}
+
+impl RoutineFile {
+    fn collect_context(&mut self, context: &Context<'_>) {
+        self.declarations
+            .extend(context.declarations.iter().cloned());
+        self.variables.extend(
+            context
+                .lowered
+                .keys()
+                .filter_map(|&id| context.graph.get_node(id)?.variable_id()),
+        );
+    }
 }
 
 struct CallSite {
@@ -44,7 +63,6 @@ fn call_sites(analysis: &Analysis<'_>) -> Vec<CallSite> {
 pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, Vec<Diagnostic>> {
     let mut output = Routines::default();
     let symbols = RoutineSymbols::new(project);
-    let mut function_declarations = BTreeSet::new();
     let mut errors = Vec::new();
     let mut calls = BTreeMap::<Uuid, Vec<CallSite>>::new();
     for routine in project.routines() {
@@ -125,27 +143,27 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
         };
         if !signature.outputs.is_empty() {
             output
-                .function_header
+                .functions
+                .header
                 .push_str(&format!("struct {result_name} {{\n"));
             for (pin, field) in signature.outputs.iter().zip(result_fields(signature)) {
                 output
-                    .function_header
+                    .functions
+                    .header
                     .push_str(&format!("    {} {field};\n", cpp_type(pin.data_type).cpp()));
             }
-            output.function_header.push_str("};\n\n");
+            output.functions.header.push_str("};\n\n");
         }
         output
-            .function_header
+            .functions
+            .header
             .push_str(&format!("{prototype};\n\n"));
-        let definition = format!("{prototype} {{\n{body}}}\n\n");
-        if signature.execution {
-            output.main_source.push_str(&definition);
-            output.main_declarations.extend(context.declarations);
-            output.setup_initializers.extend(context.setup);
-        } else {
-            output.function_source.push_str(&definition);
-            function_declarations.extend(context.declarations);
-        }
+        output
+            .functions
+            .source
+            .push_str(&format!("{prototype} {{\n{body}}}\n\n"));
+        output.functions.collect_context(&context);
+        output.setup_initializers.extend(context.setup);
         output.modules.extend(context.used_modules);
     }
     if let Some((graph_id, node_id)) = find_cycle(&calls) {
@@ -160,8 +178,8 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
     if !errors.is_empty() {
         return Err(errors);
     }
-    if !output.function_header.is_empty() {
-        output.function_header.insert_str(
+    if !output.functions.header.is_empty() {
+        output.functions.header.insert_str(
             0,
             r#"#pragma once
 #include <Arduino.h>
@@ -192,11 +210,12 @@ PulseMemo<Compute> pulse_memoize(Compute compute) {
 
 "#,
         );
-        for declaration in function_declarations.into_iter().rev() {
-            output
-                .function_source
-                .insert_str(0, &format!("{declaration}\n"));
-        }
+    }
+    if !output.events.header.is_empty() {
+        output.events.header.insert_str(
+            0,
+            "#pragma once\n#include <Arduino.h>\n#include <stdint.h>\n\n",
+        );
     }
     Ok(output)
 }
@@ -261,6 +280,7 @@ fn render_event(
             entry,
             &signature.parameters,
             symbols.symbol(signature),
+            false,
             output,
         )?);
         emits
@@ -284,6 +304,7 @@ fn render_event(
             handler.id(),
             signature.event_payload(),
             &symbols.handler_symbol(signature),
+            signature.processes_event(),
             output,
         )?;
         if emits {
@@ -298,6 +319,7 @@ fn render_event_body(
     entry: Uuid,
     parameters: &[RoutineParameter],
     name: &str,
+    private: bool,
     output: &mut Routines,
 ) -> Result<Vec<CallSite>, Vec<Diagnostic>> {
     let graph_id = analysis.graph.id();
@@ -316,12 +338,19 @@ fn render_event_body(
     let mut body = String::new();
     local_declarations(&mut body, &context.setup_declarations);
     body.push_str(&chain(&context, context.setup_flow.as_ref()).map_err(report)?);
-    let prototype = format!("static void {name}({})", arguments.join(", "));
-    output.event_prototypes.push_str(&format!("{prototype};\n"));
+    let linkage = if private { "static " } else { "" };
+    let prototype = format!("{linkage}void {name}({})", arguments.join(", "));
+    let prototypes = if private {
+        &mut output.events.private_prototypes
+    } else {
+        &mut output.events.header
+    };
+    prototypes.push_str(&format!("{prototype};\n"));
     output
-        .main_source
+        .events
+        .source
         .push_str(&format!("{prototype} {{\n{body}}}\n\n"));
-    output.main_declarations.extend(context.declarations);
+    output.events.collect_context(&context);
     output.setup_initializers.extend(context.setup);
     output.modules.extend(context.used_modules);
     Ok(sites)

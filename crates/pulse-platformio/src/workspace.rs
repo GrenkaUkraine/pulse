@@ -69,7 +69,11 @@ pub(crate) fn generate(task: &Task, graph: &Graph, project_path: &Path) -> Resul
 fn is_module_output(relative: &str) -> bool {
     matches!(
         relative,
-        "include/pulse_functions.h" | "src/pulse_functions.cpp"
+        "include/pulse_functions.h"
+            | "src/pulse_functions.cpp"
+            | "include/pulse_events.h"
+            | "src/pulse_events.cpp"
+            | "include/pulse_project.h"
     ) || relative.starts_with("include/pulse/")
         || relative.starts_with("src/pulse_generated/")
 }
