@@ -1,6 +1,9 @@
 mod build;
 mod prepare;
 mod render;
+mod reuse;
+
+pub(crate) use reuse::ReuseScope;
 
 use crate::{analysis::Inputs, control_flow::ControlFlow, error::Error};
 use pulse_codegen::{expression::Constant, model::LoweredNode, operation::Helper};
@@ -33,6 +36,7 @@ pub(crate) struct Expression {
     pub code: String,
     pub value: Option<Value>,
     pub calls: BTreeSet<Uuid>,
+    pub stable: bool,
 }
 
 pub(crate) struct Context<'a> {
@@ -55,6 +59,7 @@ pub(crate) struct Context<'a> {
     expressions: HashMap<(Uuid, String), Expression>,
     helpers: BTreeSet<Helper>,
     routine_calls: HashMap<Uuid, String>,
+    reusable: Vec<reuse::ReusableExpression>,
     order: Vec<Uuid>,
 }
 impl Context<'_> {
@@ -65,6 +70,7 @@ impl Context<'_> {
                 code,
                 value: None,
                 calls: BTreeSet::new(),
+                stable: true,
             },
         );
     }

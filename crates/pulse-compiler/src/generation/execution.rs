@@ -1,5 +1,5 @@
 use crate::{
-    context::Context,
+    context::{Context, ReuseScope},
     control_flow::ControlFlow,
     error::Error,
     structured_flow::{Instruction, StructuredFlow},
@@ -27,6 +27,25 @@ pub(super) fn chain(context: &Context<'_>, flow: Option<&ControlFlow>) -> Result
 
 fn structured_chain(context: &Context<'_>, plan: &StructuredFlow) -> Result<String, Error> {
     let mut source = String::new();
+    let mut scopes = plan
+        .blocks
+        .iter()
+        .map(|block| {
+            let snippets = block
+                .iter()
+                .filter_map(|item| match item {
+                    Instruction::Node(id)
+                        if matches!(context.lowered[id], LoweredNode::Entry { .. }) =>
+                    {
+                        None
+                    }
+                    Instruction::Node(id) => Some(context.statement(*id)),
+                    Instruction::Branch { node_id, .. } => Some(context.condition(*node_id)),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(context.reuse_scope(snippets))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
     let mut stack = vec![Step::Block(0, 1)];
     while let Some(step) = stack.pop() {
         match step {
@@ -43,9 +62,13 @@ fn structured_chain(context: &Context<'_>, plan: &StructuredFlow) -> Result<Stri
                     LoweredNode::Statement { .. }
                     | LoweredNode::Return { .. }
                     | LoweredNode::Emit { .. } => {
-                        for statement in context.statement(*id)?.lines() {
-                            line(&mut source, indent, statement);
-                        }
+                        let code = with_reuse(
+                            &mut source,
+                            indent,
+                            &mut scopes[block],
+                            context.statement(*id)?,
+                        );
+                        line(&mut source, indent, &code);
                     }
                     _ => {
                         return Err(Error::InvalidCodegen {
@@ -59,7 +82,12 @@ fn structured_chain(context: &Context<'_>, plan: &StructuredFlow) -> Result<Stri
                     when_true,
                     when_false,
                 } => {
-                    let condition = context.condition(*node_id)?;
+                    let condition = with_reuse(
+                        &mut source,
+                        indent,
+                        &mut scopes[block],
+                        context.condition(*node_id)?,
+                    );
                     line(&mut source, indent, &format!("if ({condition}) {{"));
                     stack.push(Step::Close(indent));
                     stack.push(Step::Block(*when_false, indent + 1));
@@ -97,26 +125,20 @@ fn merged_chain(context: &Context<'_>, flow: &ControlFlow) -> Result<String, Err
                 jump(&mut source, 2, context.next(*id, next), &labels)
             }
             LoweredNode::Statement { next, .. } => {
-                for statement in context.statement(*id)?.lines() {
-                    line(&mut source, 2, statement);
-                }
+                local_code(context, &mut source, 2, context.statement(*id)?);
                 jump(&mut source, 2, context.next(*id, next), &labels);
             }
             LoweredNode::Return { .. } | LoweredNode::Emit { .. } => {
-                for statement in context.statement(*id)?.lines() {
-                    line(&mut source, 2, statement);
-                }
+                local_code(context, &mut source, 2, context.statement(*id)?);
             }
             LoweredNode::Branch {
                 when_true,
                 when_false,
                 ..
             } => {
-                line(
-                    &mut source,
-                    2,
-                    &format!("if ({}) {{", context.condition(*id)?),
-                );
+                let code = context.condition(*id)?;
+                let condition = with_reuse(&mut source, 2, &mut context.reuse_scope([code]), code);
+                line(&mut source, 2, &format!("if ({condition}) {{"));
                 jump(&mut source, 3, context.next(*id, when_true), &labels);
                 line(&mut source, 2, "} else {");
                 jump(&mut source, 3, context.next(*id, when_false), &labels);
@@ -134,6 +156,24 @@ fn merged_chain(context: &Context<'_>, flow: &ControlFlow) -> Result<String, Err
         line(&mut source, 1, "}");
     }
     Ok(source)
+}
+
+fn with_reuse(
+    source: &mut String,
+    indent: usize,
+    scope: &mut ReuseScope<'_>,
+    code: &str,
+) -> String {
+    let (declarations, code) = scope.render(code);
+    for declaration in declarations {
+        line(source, indent, &declaration);
+    }
+    code
+}
+
+fn local_code(context: &Context<'_>, source: &mut String, indent: usize, code: &str) {
+    let code = with_reuse(source, indent, &mut context.reuse_scope([code]), code);
+    line(source, indent, &code);
 }
 
 fn jump(source: &mut String, indent: usize, next: Option<Uuid>, labels: &HashMap<Uuid, String>) {

@@ -105,6 +105,21 @@ impl Expression {
             Self::Literal(_) => Vec::new(),
         }
     }
+    pub fn is_pure(&self) -> bool {
+        match self {
+            Self::Call {
+                function,
+                arguments,
+            } => {
+                function.effects == crate::module::Effects::Pure
+                    && arguments.iter().all(Self::is_pure)
+            }
+            Self::Operation { arguments, .. } | Self::Int64Array(arguments) => {
+                arguments.iter().all(Self::is_pure)
+            }
+            _ => true,
+        }
+    }
     pub fn has_io(&self) -> bool {
         match self {
             Self::Call {

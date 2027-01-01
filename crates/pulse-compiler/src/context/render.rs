@@ -16,7 +16,7 @@ impl Context<'_> {
         id: Uuid,
         step: &Statement,
     ) -> Result<(String, BTreeSet<Helper>), Error> {
-        let (result, calls) = self.render_expression(id, step.expression())?;
+        let (result, calls, _) = self.render_expression(id, step.expression())?;
         let code = match step {
             Statement::Evaluate(_) => format!("{};", result.code),
             Statement::Capture { output, .. } => {
@@ -53,7 +53,7 @@ impl Context<'_> {
             body.push('\n');
         }
         body.push_str(&format!("    return {{{}}};\n", values.join(", ")));
-        Ok(body)
+        Ok(self.render_local(&body, "    "))
     }
 
     pub(super) fn call_declarations(&self, calls: &BTreeSet<Uuid>) -> String {
@@ -69,7 +69,8 @@ impl Context<'_> {
         &self,
         id: Uuid,
         expression: &pulse_codegen::expression::Expression,
-    ) -> Result<(Rendered, BTreeSet<Uuid>), Error> {
+    ) -> Result<(Rendered, BTreeSet<Uuid>, bool), Error> {
+        let mut stable = expression.is_pure();
         let mut calls = BTreeSet::new();
         let rendered = expression
             .render(&mut |reference, data_type| {
@@ -78,6 +79,7 @@ impl Context<'_> {
                     Reference::Local(port) => self.local_value(id, port),
                     Reference::Output(port) => self.captured(id, port),
                     Reference::Variable => {
+                        stable = false;
                         return self
                             .variable(id, data_type)
                             .map(|code| Rendered {
@@ -94,6 +96,7 @@ impl Context<'_> {
                     }
                 }
                 .map_err(|error| error.to_string())?;
+                stable &= result.stable;
                 calls.extend(result.calls);
                 Ok(Rendered {
                     code: result.code,
@@ -105,7 +108,7 @@ impl Context<'_> {
                 node_id: id,
                 message,
             })?;
-        Ok((rendered, calls))
+        Ok((rendered, calls, stable))
     }
     fn captured(&self, id: Uuid, port: &str) -> Result<Expression, Error> {
         self.expressions
@@ -187,6 +190,7 @@ impl Context<'_> {
             code,
             value: Some(value),
             calls: BTreeSet::new(),
+            stable: true,
         })
     }
 }

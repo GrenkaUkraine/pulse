@@ -1,6 +1,10 @@
 use super::{Context, Expression, core_value};
 use crate::error::Error;
-use pulse_codegen::{expression::Reference, model::LoweredNode};
+use pulse_codegen::{
+    expression::{Expression as ModelExpression, Reference},
+    model::LoweredNode,
+    module::Type,
+};
 use pulse_core::value::Value;
 use std::collections::BTreeSet;
 use uuid::Uuid;
@@ -81,7 +85,7 @@ impl Context<'_> {
                 let mut calls = BTreeSet::new();
                 let mut results = Vec::new();
                 for value in values {
-                    let (rendered, dependencies) = self.render_expression(id, &value)?;
+                    let (rendered, dependencies, _) = self.render_expression(id, &value)?;
                     self.helpers.extend(rendered.helpers);
                     calls.extend(dependencies);
                     results.push(rendered.code);
@@ -98,14 +102,29 @@ impl Context<'_> {
                 self.statements.insert(id, code);
             }
             LoweredNode::Expression { output, expression } => {
-                let (rendered, calls) = self.render_expression(id, &expression)?;
+                let (rendered, calls, stable) = self.render_expression(id, &expression)?;
                 self.helpers.extend(rendered.helpers);
+                let ty = expression.data_type();
+                let value = rendered.constant.map(core_value);
+                let code = if stable
+                    && calls.is_empty()
+                    && value.is_none()
+                    && matches!(ty, Type::Int64 | Type::Float | Type::Boolean | Type::String)
+                    && matches!(
+                        expression,
+                        ModelExpression::Call { .. } | ModelExpression::Operation { .. }
+                    ) {
+                    self.remember_expression(rendered.code, ty.cpp())
+                } else {
+                    rendered.code
+                };
                 self.expressions.insert(
                     (id, output),
                     Expression {
-                        code: rendered.code,
-                        value: rendered.constant.map(core_value),
+                        code,
+                        value,
                         calls,
+                        stable,
                     },
                 );
             }
@@ -117,7 +136,7 @@ impl Context<'_> {
                 let mut calls = BTreeSet::from([id]);
                 let mut values = Vec::new();
                 for argument in arguments {
-                    let (rendered, dependencies) = self.render_expression(id, &argument)?;
+                    let (rendered, dependencies, _) = self.render_expression(id, &argument)?;
                     self.helpers.extend(rendered.helpers);
                     calls.extend(dependencies);
                     values.push(rendered.code);
@@ -137,12 +156,13 @@ impl Context<'_> {
                             code: format!("{name}.get().{member}"),
                             value: None,
                             calls: calls.clone(),
+                            stable: false,
                         },
                     );
                 }
             }
             LoweredNode::Branch { condition, .. } => {
-                let (rendered, calls) = self.render_expression(id, &condition)?;
+                let (rendered, calls, _) = self.render_expression(id, &condition)?;
                 self.helpers.extend(rendered.helpers);
                 let condition = if calls.is_empty() {
                     rendered.code
@@ -159,6 +179,12 @@ impl Context<'_> {
                 for step in setup {
                     let (code, helpers) = self.render_statement(id, &step)?;
                     self.helpers.extend(helpers);
+                    let (declarations, code) = self.reuse_scope([code.as_str()]).render(&code);
+                    let code = if declarations.is_empty() {
+                        code
+                    } else {
+                        format!("{{\n    {}\n    {code}\n}}", declarations.join("\n    "))
+                    };
                     if !self.setup.contains(&code) {
                         self.setup.push(code);
                     }

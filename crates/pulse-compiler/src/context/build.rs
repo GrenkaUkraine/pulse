@@ -134,6 +134,7 @@ impl<'a> Context<'a> {
                                     code: format!("{name}.{member}"),
                                     value: None,
                                     calls: BTreeSet::new(),
+                                    stable: false,
                                 },
                             );
                         }
@@ -160,6 +161,7 @@ impl<'a> Context<'a> {
                                 code: name,
                                 value: None,
                                 calls: BTreeSet::new(),
+                                stable: false,
                             },
                         );
                     }
@@ -186,6 +188,7 @@ impl<'a> Context<'a> {
             expressions,
             helpers: BTreeSet::new(),
             routine_calls: HashMap::new(),
+            reusable: Vec::new(),
             order,
         })
     }
