@@ -5,7 +5,7 @@ use crate::{
 };
 use pulse_codegen::model::EntryTarget;
 use pulse_core::graph::{Graph, Routine, RoutineParameter, RoutinePortNode};
-use pulse_nodes::routines::{cpp_type, handler_symbol, result_fields, result_type, symbol};
+use pulse_nodes::routines::{RoutineSymbols, argument_names, cpp_type, result_fields};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use uuid::Uuid;
 
@@ -43,6 +43,7 @@ fn call_sites(analysis: &Analysis<'_>) -> Vec<CallSite> {
 
 pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, Vec<Diagnostic>> {
     let mut output = Routines::default();
+    let symbols = RoutineSymbols::new(project);
     let mut function_declarations = BTreeSet::new();
     let mut errors = Vec::new();
     let mut calls = BTreeMap::<Uuid, Vec<CallSite>>::new();
@@ -52,7 +53,7 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
             continue;
         }
         if signature.is_event() {
-            match render_event(routine, project, registry, &mut output) {
+            match render_event(routine, project, registry, &symbols, &mut output) {
                 Ok(sites) => {
                     calls.insert(signature.id, sites);
                 }
@@ -80,19 +81,22 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
             }
         };
         let mut arguments = Vec::new();
-        for (index, parameter) in signature.parameters.iter().enumerate() {
-            let name = format!("arg_{index}");
+        for (parameter, name) in signature
+            .parameters
+            .iter()
+            .zip(argument_names(&signature.parameters))
+        {
             arguments.push(format!("{} {name}", cpp_type(parameter.data_type).cpp()));
             context.set_parameter(inputs, parameter.id.to_string(), name);
         }
         let result_name = if signature.outputs.is_empty() {
             "void".to_owned()
         } else {
-            result_type(signature)
+            symbols.result_type(signature)
         };
         let prototype = format!(
             "{result_name} {}({})",
-            symbol(signature),
+            symbols.symbol(signature),
             arguments.join(", ")
         );
         if signature.execution {
@@ -201,6 +205,7 @@ fn render_event(
     routine: &Routine,
     project: &Graph,
     registry: &Registry,
+    symbols: &RoutineSymbols,
     output: &mut Routines,
 ) -> Result<Vec<CallSite>, Vec<Diagnostic>> {
     use pulse_codegen::model::LoweredNode;
@@ -255,7 +260,7 @@ fn render_event(
             analysis,
             entry,
             &signature.parameters,
-            &symbol(signature),
+            symbols.symbol(signature),
             output,
         )?);
         emits
@@ -278,7 +283,7 @@ fn render_event(
             analysis,
             handler.id(),
             signature.event_payload(),
-            &handler_symbol(signature),
+            &symbols.handler_symbol(signature),
             output,
         )?;
         if emits {
@@ -301,9 +306,8 @@ fn render_event_body(
     let mut context = Context::new(analysis).map_err(report)?;
     let arguments: Vec<_> = parameters
         .iter()
-        .enumerate()
-        .map(|(index, parameter)| {
-            let name = format!("arg_{index}");
+        .zip(argument_names(parameters))
+        .map(|(parameter, name)| {
             context.set_parameter(entry, parameter.id.to_string(), name.clone());
             format!("{} {name}", cpp_type(parameter.data_type).cpp())
         })

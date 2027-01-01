@@ -66,6 +66,7 @@ pub(crate) struct NodeModels<'a> {
 
 impl<'a> NodeModels<'a> {
     pub fn new(graph: &'a Graph, project: &Graph, registry: &Registry) -> Self {
+        let symbols = pulse_nodes::routines::RoutineSymbols::new(project);
         let mut definitions = HashMap::new();
         let mut lowered = BTreeMap::new();
         let mut failures = Vec::new();
@@ -115,7 +116,7 @@ impl<'a> NodeModels<'a> {
             if let Some((role, routine)) = routine {
                 lowered.insert(
                     node.id(),
-                    pulse_nodes::routines::lower(&routine.signature, role),
+                    pulse_nodes::routines::lower(&routine.signature, role, &symbols),
                 );
                 continue;
             }

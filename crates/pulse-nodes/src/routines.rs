@@ -5,7 +5,7 @@ use pulse_codegen::{
     module::{Effects, Function, Type},
 };
 use pulse_core::{
-    graph::{RoutinePortNode, RoutineSignature},
+    graph::{Graph, RoutineParameter, RoutinePortNode, RoutineSignature},
     port::{PortDirection, PortKind},
     variable::VariableType,
 };
@@ -19,41 +19,111 @@ pub fn cpp_type(data_type: VariableType) -> Type {
     }
 }
 
-pub fn symbol(signature: &RoutineSignature) -> String {
-    let kind = if signature.is_event() {
-        "event"
-    } else {
-        "function"
-    };
-    format!("pulse_{kind}_{}", signature.id.simple())
-}
+pub struct RoutineSymbols(std::collections::BTreeMap<String, String>);
 
-pub fn handler_symbol(signature: &RoutineSignature) -> String {
-    if signature.processes_event() {
-        format!("{}_handler", symbol(signature))
-    } else {
-        symbol(signature)
+impl RoutineSymbols {
+    pub fn new(project: &Graph) -> Self {
+        Self(unique_symbols(project.routines().iter().map(|routine| {
+            let signature = &routine.signature;
+            let prefix = if signature.is_event() {
+                "pulse_event_"
+            } else {
+                "pulse_function_"
+            };
+            (
+                signature.id.simple().to_string(),
+                format!("{prefix}{}", name_component(&signature.name)),
+            )
+        })))
+    }
+
+    pub fn symbol(&self, signature: &RoutineSignature) -> &str {
+        &self.0[&signature.id.simple().to_string()]
+    }
+
+    pub fn handler_symbol(&self, signature: &RoutineSignature) -> String {
+        let name = self.symbol(signature);
+        if signature.processes_event() {
+            format!(
+                "pulse_handler_{}",
+                name.strip_prefix("pulse_event_").unwrap_or(name)
+            )
+        } else {
+            name.to_owned()
+        }
+    }
+
+    pub fn result_type(&self, signature: &RoutineSignature) -> String {
+        let name = self.symbol(signature);
+        format!(
+            "pulse_result_type_{}",
+            name.strip_prefix("pulse_function_").unwrap_or(name)
+        )
     }
 }
 
-pub fn result_type(signature: &RoutineSignature) -> String {
-    format!("{}_result", symbol(signature))
+fn name_component(name: &str) -> String {
+    let slug = name
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("_")
+        .to_ascii_lowercase();
+    if slug.is_empty() {
+        "unnamed".to_owned()
+    } else {
+        slug
+    }
 }
 
-pub fn result_fields(signature: &RoutineSignature) -> impl Iterator<Item = String> + '_ {
-    signature.outputs.iter().enumerate().map(|(index, output)| {
-        let name = output
-            .name
-            .split(|c: char| !c.is_ascii_alphanumeric())
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join("_");
-        if name.is_empty() {
-            format!("out_{}", index + 1)
-        } else {
-            format!("out_{}_{name}", index + 1)
-        }
-    })
+fn unique_symbols(
+    items: impl IntoIterator<Item = (String, String)>,
+) -> std::collections::BTreeMap<String, String> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let items: BTreeMap<_, _> = items.into_iter().collect();
+    let reserved: BTreeSet<_> = items.values().cloned().collect();
+    let mut used = BTreeSet::new();
+    items
+        .into_iter()
+        .map(|(id, base)| {
+            if used.insert(base.clone()) {
+                return (id, base);
+            }
+            let suffix = &id;
+            let name = (8..=suffix.len())
+                .map(|length| &suffix[suffix.len() - length..])
+                .map(|suffix| format!("{base}_{suffix}"))
+                .find(|name| !reserved.contains(name) && !used.contains(name))
+                .unwrap_or_else(|| {
+                    (2..)
+                        .map(|index| format!("{base}_{suffix}_{index}"))
+                        .find(|name| !reserved.contains(name) && !used.contains(name))
+                        .expect("unique C++ name")
+                });
+            used.insert(name.clone());
+            (id, name)
+        })
+        .collect()
+}
+
+fn pin_symbols(pins: &[RoutineParameter], prefix: &str) -> Vec<String> {
+    let names = unique_symbols(pins.iter().map(|pin| {
+        (
+            pin.id.simple().to_string(),
+            format!("{prefix}{}", name_component(&pin.name)),
+        )
+    }));
+    pins.iter()
+        .map(|pin| names[&pin.id.simple().to_string()].clone())
+        .collect()
+}
+
+pub fn argument_names(parameters: &[RoutineParameter]) -> Vec<String> {
+    pin_symbols(parameters, "arg_")
+}
+
+pub fn result_fields(signature: &RoutineSignature) -> Vec<String> {
+    pin_symbols(&signature.outputs, "out_")
 }
 
 fn data_port(
@@ -195,7 +265,11 @@ pub fn definition(signature: &RoutineSignature, role: RoutinePortNode) -> NodeDe
     }
 }
 
-pub fn lower(signature: &RoutineSignature, role: RoutinePortNode) -> LoweredNode {
+pub fn lower(
+    signature: &RoutineSignature,
+    role: RoutinePortNode,
+    symbols: &RoutineSymbols,
+) -> LoweredNode {
     let arguments = || {
         signature
             .parameters
@@ -207,7 +281,7 @@ pub fn lower(signature: &RoutineSignature, role: RoutinePortNode) -> LoweredNode
     };
     let call = || Expression::Call {
         function: Function {
-            symbol: symbol(signature),
+            symbol: symbols.symbol(signature).to_owned(),
             parameters: Vec::new(),
             returns: Type::Void,
             effects: Effects::Io,
@@ -230,7 +304,7 @@ pub fn lower(signature: &RoutineSignature, role: RoutinePortNode) -> LoweredNode
             } else {
                 Statement::CaptureRoutine {
                     expression: call(),
-                    result_type: result_type(signature),
+                    result_type: symbols.result_type(signature),
                     fields: fields(),
                 }
             };
@@ -248,7 +322,7 @@ pub fn lower(signature: &RoutineSignature, role: RoutinePortNode) -> LoweredNode
         RoutinePortNode::Emit => LoweredNode::Emit {
             call: Expression::Call {
                 function: Function {
-                    symbol: handler_symbol(signature),
+                    symbol: symbols.handler_symbol(signature),
                     parameters: Vec::new(),
                     returns: Type::Void,
                     effects: Effects::Io,
@@ -280,7 +354,7 @@ pub fn lower(signature: &RoutineSignature, role: RoutinePortNode) -> LoweredNode
                 .collect(),
         },
         RoutinePortNode::Call => LoweredNode::RoutineCall {
-            symbol: symbol(signature),
+            symbol: symbols.symbol(signature).to_owned(),
             arguments: arguments(),
             fields: fields(),
         },
