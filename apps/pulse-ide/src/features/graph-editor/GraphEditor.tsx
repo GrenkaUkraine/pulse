@@ -5,18 +5,19 @@ import {
 	type Edge,
 	type NodeTypes,
 	ReactFlow,
-	useReactFlow,
-	type XYPosition,
 } from "@xyflow/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "../../shared/lib/cn";
 import PanelContainer from "../../shared/ui/PanelContainer";
 import { getConnectionLimits } from "./connection-preview";
-import GraphComments, { type CommentPreview } from "./GraphComments";
+import GraphComments, {
+	type CommentPreview,
+	useAddGraphComment,
+} from "./GraphComments";
 import GraphContextMenu, { useGraphContextMenu } from "./GraphContextMenu";
 import GraphControls from "./GraphControls";
 import GraphMiniMap from "./GraphMiniMap";
-import { useGraphStore } from "./graph.store";
+import { selectActiveGraphId, useGraphStore } from "./graph.store";
 import { type GraphFocusRequest, useGraphFocusRequest } from "./graph-focus";
 import NodeCreationMenu from "./NodeCreationMenu";
 import PulseConnectionLine, { PendingConnection } from "./PulseConnectionLine";
@@ -30,6 +31,7 @@ import WirePoints from "./WirePoints";
 const nodeTypes = { pulse: PulseNode } satisfies NodeTypes;
 const edgeTypes = { pulse: PulseEdge };
 const defaultEdgeOptions = { type: "pulse" };
+
 export default function GraphEditor({
 	focusRequest,
 	onFocusHandled,
@@ -42,11 +44,9 @@ export default function GraphEditor({
 		null,
 	);
 	const graphSurface = useRef<HTMLDivElement>(null);
-	const { getNodesBounds } = useReactFlow();
+	const addComment = useAddGraphComment();
 	const { cutting, handlers } = useWireCutting();
-	const graphId = useGraphStore(
-		(state) => state.activeRoutine ?? state.graphId,
-	);
+	const graphId = useGraphStore(selectActiveGraphId);
 	const nodes = useGraphStore((state) => state.nodes);
 	const visibleNodes =
 		commentPreview?.type === "move"
@@ -71,9 +71,13 @@ export default function GraphEditor({
 	const { context, openContext, onContextMenuCapture, onEdgeContextMenu } =
 		useGraphContextMenu(dismissCreation);
 
+	function focusSurface() {
+		graphSurface.current?.focus({ preventScroll: true });
+	}
+
 	const { onDragOver, onDrop } = useVariableDrop(() => {
 		dismissCreation();
-		graphSurface.current?.focus({ preventScroll: true });
+		focusSurface();
 	});
 
 	useEffect(() => {
@@ -102,25 +106,6 @@ export default function GraphEditor({
 		[mutate],
 	);
 
-	function addComment(position: XYPosition, includeSelection = false) {
-		const selected = includeSelection
-			? useGraphStore.getState().nodes.filter((node) => node.selected)
-			: [];
-		const bounds = selected.length
-			? getNodesBounds(selected.map(({ id }) => id))
-			: null;
-		void mutate({
-			type: "addComment",
-			comment: {
-				id: crypto.randomUUID(),
-				title: "Comment",
-				position: bounds ? { x: bounds.x - 20, y: bounds.y - 42 } : position,
-				width: bounds ? Math.max(bounds.width + 40, 180) : 260,
-				height: bounds ? bounds.height + 62 : 150,
-			},
-		});
-	}
-
 	return (
 		<PanelContainer
 			hasPadding={false}
@@ -131,9 +116,7 @@ export default function GraphEditor({
 				graphId={graphId}
 				context={context}
 				onAddComment={(position) => addComment(position, true)}
-				onRestoreFocus={() =>
-					graphSurface.current?.focus({ preventScroll: true })
-				}
+				onRestoreFocus={focusSurface}
 			>
 				<div
 					{...handlers}
@@ -153,7 +136,7 @@ export default function GraphEditor({
 								"input, textarea, select, button:not([data-wire-point]), [contenteditable]",
 							)
 						) {
-							graphSurface.current?.focus({ preventScroll: true });
+							focusSurface();
 							window.getSelection()?.removeAllRanges();
 						}
 					}}

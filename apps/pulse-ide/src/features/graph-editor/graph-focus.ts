@@ -5,7 +5,11 @@ import {
 	useStoreApi,
 } from "@xyflow/react";
 import { useEffect } from "react";
-import { useGraphStore } from "./graph.store";
+import {
+	selectActiveGraphId,
+	setGraphNodeSelection,
+	useGraphStore,
+} from "./graph.store";
 
 export interface GraphFocusRequest {
 	graphId: string;
@@ -21,15 +25,7 @@ export function focusGraphNodes(ids: string[], fitView: FitView) {
 	const nodes = state.nodes.filter((node) => requested.has(node.id));
 	if (!nodes.length) return false;
 
-	useGraphStore.setState({
-		selectedVariableId: null,
-		selectedProjectItem: null,
-		nodes: state.nodes.map((node) => ({
-			...node,
-			selected: requested.has(node.id),
-		})),
-		edges: state.edges.map((edge) => ({ ...edge, selected: false })),
-	});
+	setGraphNodeSelection(requested);
 	void fitView({
 		nodes: nodes.map(({ id }) => ({ id })),
 		padding: 0.5,
@@ -45,9 +41,7 @@ export function useGraphFocusRequest(
 ) {
 	const { fitView, viewportInitialized } = useReactFlow();
 	const nodesInitialized = useNodesInitialized();
-	const graphId = useGraphStore(
-		(state) => state.activeRoutine ?? state.graphId,
-	);
+	const graphId = useGraphStore(selectActiveGraphId);
 	const nodeCount = useGraphStore((state) => state.nodes.length);
 	const status = useGraphStore((state) => state.status);
 
@@ -61,7 +55,7 @@ export function useGraphFocusRequest(
 		const frame = requestAnimationFrame(() => {
 			const current = useGraphStore.getState();
 			if (
-				(current.activeRoutine ?? current.graphId) !== focusRequest.graphId ||
+				selectActiveGraphId(current) !== focusRequest.graphId ||
 				current.status !== "ready" ||
 				current.openingProject ||
 				current.transitioning

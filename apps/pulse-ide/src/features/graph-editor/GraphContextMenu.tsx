@@ -2,7 +2,7 @@ import { ContextMenu } from "@radix-ui/themes";
 import { type Edge, useReactFlow, type XYPosition } from "@xyflow/react";
 import { type MouseEvent, type ReactNode, useState } from "react";
 import { runApplicationCommand } from "../../app/application.commands";
-import { useGraphStore } from "./graph.store";
+import { setGraphNodeSelection, useGraphStore } from "./graph.store";
 
 const nodeCommands = [
 	{ id: "cut", label: "Cut" },
@@ -38,15 +38,7 @@ export function useGraphContextMenu(onOpen: () => void) {
 			target.nodeId &&
 			!state.nodes.some((node) => node.id === target.nodeId && node.selected)
 		) {
-			useGraphStore.setState({
-				selectedVariableId: null,
-				selectedProjectItem: null,
-				nodes: state.nodes.map((node) => ({
-					...node,
-					selected: node.id === target.nodeId,
-				})),
-				edges: state.edges.map((edge) => ({ ...edge, selected: false })),
-			});
+			setGraphNodeSelection(new Set([target.nodeId]));
 		}
 		window.getSelection()?.removeAllRanges();
 		onOpen();

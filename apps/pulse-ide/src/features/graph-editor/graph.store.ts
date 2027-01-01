@@ -14,6 +14,19 @@ import type { GraphAccess, GraphState } from "./state/types";
 
 const session = createGraphSession();
 
+export function selectActiveGraphId(state: GraphState) {
+	return state.activeRoutine ?? state.graphId;
+}
+
+export function setGraphNodeSelection(ids: ReadonlySet<string>) {
+	useGraphStore.setState((state) => ({
+		selectedVariableId: null,
+		selectedProjectItem: null,
+		nodes: state.nodes.map((node) => ({ ...node, selected: ids.has(node.id) })),
+		edges: state.edges.map((edge) => ({ ...edge, selected: false })),
+	}));
+}
+
 export function selectActiveRoutine(state: GraphState) {
 	return state.routines.find((routine) => routine.id === state.activeRoutine);
 }

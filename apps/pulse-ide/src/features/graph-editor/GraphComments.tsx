@@ -12,6 +12,32 @@ export type CommentPreview =
 	  }
 	| { type: "resize"; id: string; width: number; height: number };
 
+export function useAddGraphComment() {
+	const { getNodesBounds } = useReactFlow();
+
+	function addComment(position: XYPosition, includeSelection = false) {
+		const state = useGraphStore.getState();
+		const selected = includeSelection
+			? state.nodes.filter((node) => node.selected)
+			: [];
+		const bounds = selected.length
+			? getNodesBounds(selected.map(({ id }) => id))
+			: null;
+		void state.mutate({
+			type: "addComment",
+			comment: {
+				id: crypto.randomUUID(),
+				title: "Comment",
+				position: bounds ? { x: bounds.x - 20, y: bounds.y - 42 } : position,
+				width: bounds ? Math.max(bounds.width + 40, 180) : 260,
+				height: bounds ? bounds.height + 62 : 150,
+			},
+		});
+	}
+
+	return addComment;
+}
+
 function commentSize(comment: GraphComment, dx: number, dy: number) {
 	return {
 		width: Math.max(100, comment.width + dx),
