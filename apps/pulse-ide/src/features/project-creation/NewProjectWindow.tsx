@@ -1,7 +1,7 @@
-import { Button, Heading, Text } from "@radix-ui/themes";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { message } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
+import CreationWindow from "../../shared/ui/CreationWindow";
 import { openProjectPreparationWindow } from "../project-preparation/preparation.api";
 import ProjectDetailsFields from "./ProjectDetailsFields";
 import ProjectTargetFields from "./ProjectTargetFields";
@@ -29,7 +29,13 @@ export default function NewProjectWindow() {
 	}
 
 	async function submitProject() {
-		if (creating.current || isSelectingFolder) return;
+		if (
+			creating.current ||
+			isSelectingFolder ||
+			!draft.name.trim() ||
+			!draft.location.trim()
+		)
+			return;
 		creating.current = true;
 		setIsCreating(true);
 		try {
@@ -102,59 +108,28 @@ export default function NewProjectWindow() {
 	}, []);
 
 	return (
-		<main className="flex h-screen flex-col overflow-hidden bg-ui-panel text-ui-foreground">
-			<form
-				className="flex min-h-0 flex-1 flex-col"
-				onSubmit={(event) => {
-					event.preventDefault();
-					void submitProject();
-				}}
-			>
-				<fieldset
-					disabled={isCreating}
-					className="flex min-h-0 min-w-0 flex-1 flex-col gap-ui-4 overflow-y-auto p-ui-4"
-				>
-					<div className="flex flex-col gap-ui-2">
-						<Heading size="4">Project details</Heading>
-						<Text size="2" color="gray">
-							Set up your project and choose a target board.
-						</Text>
-					</div>
-					<ProjectDetailsFields
-						draft={draft}
-						onChange={updateDraft}
-						nameRef={nameInput}
-						onBrowse={() => void browseFolder()}
-						isSelectingFolder={isSelectingFolder}
-					/>
-					<ProjectTargetFields
-						boardId={draft.boardId}
-						onBoardChange={(boardId) => updateDraft({ boardId })}
-					/>
-				</fieldset>
-				<div className="flex shrink-0 justify-end gap-ui-3 border-t border-ui-border px-ui-4 py-ui-4">
-					<Button
-						type="button"
-						variant="soft"
-						color="gray"
-						onClick={closeWindow}
-						disabled={isCreating}
-					>
-						Cancel
-					</Button>
-					<Button
-						type="submit"
-						disabled={
-							isCreating ||
-							isSelectingFolder ||
-							!draft.name.trim() ||
-							!draft.location.trim()
-						}
-					>
-						Create Project
-					</Button>
-				</div>
-			</form>
-		</main>
+		<CreationWindow
+			title="Project details"
+			description="Set up your project and choose a target board."
+			submitLabel="Create Project"
+			busy={isCreating}
+			submitDisabled={
+				isSelectingFolder || !draft.name.trim() || !draft.location.trim()
+			}
+			onCancel={closeWindow}
+			onSubmit={() => void submitProject()}
+		>
+			<ProjectDetailsFields
+				draft={draft}
+				onChange={updateDraft}
+				nameRef={nameInput}
+				onBrowse={() => void browseFolder()}
+				isSelectingFolder={isSelectingFolder}
+			/>
+			<ProjectTargetFields
+				boardId={draft.boardId}
+				onBoardChange={(boardId) => updateDraft({ boardId })}
+			/>
+		</CreationWindow>
 	);
 }

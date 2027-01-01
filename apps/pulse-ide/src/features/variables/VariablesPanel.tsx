@@ -1,12 +1,15 @@
 import { MagnifyingGlassIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { DropdownMenu, ScrollArea, Text, TextField } from "@radix-ui/themes";
-import { useReactFlow, useStoreApi } from "@xyflow/react";
+import { useReactFlow } from "@xyflow/react";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import PanelContainer from "../../shared/ui/PanelContainer";
 import { ToolbarButton } from "../../shared/ui/ToolbarButton";
 import { useGraphStore } from "../graph-editor/graph.store";
-import { focusGraphNodes } from "../graph-editor/graph-focus";
+import {
+	focusGraphNodes,
+	useGraphNodePlacement,
+} from "../graph-editor/graph-focus";
 import { useCatalogStore } from "../node-catalog/catalog.store";
 import VariableListItem from "./VariableListItem";
 import VariableReferences from "./VariableReferences";
@@ -79,7 +82,8 @@ export default function VariablesPanel({
 			selectVariable(variable.id);
 		}
 	}
-	const { fitView, getNodes, getViewport } = useReactFlow();
+	const { fitView } = useReactFlow();
+	const getPlacement = useGraphNodePlacement();
 	function findReferences(variableId: string) {
 		const state = useGraphStore.getState();
 		if (!state.graphId || state.graphId !== graphId) return;
@@ -90,26 +94,10 @@ export default function VariablesPanel({
 		setReferenceSearch({ graphId: state.graphId, variableId });
 		focusGraphNodes(ids, fitView);
 	}
-	const store = useStoreApi();
 	function addNode(variable: VariableDefinition, operation: VariableOperation) {
-		const { width, height } = store.getState();
-		if (!ready || width <= 0 || height <= 0) return;
-		const viewport = getViewport();
-		const position = {
-			x: (width / 2 - viewport.x) / viewport.zoom - 100,
-			y: (height / 2 - viewport.y) / viewport.zoom - 40,
-		};
-		const nodes = getNodes();
-		while (
-			nodes.some(
-				(node) =>
-					Math.abs(node.position.x - position.x) < 24 &&
-					Math.abs(node.position.y - position.y) < 24,
-			)
-		) {
-			position.x += 32;
-			position.y += 32;
-		}
+		if (!ready) return;
+		const position = getPlacement();
+		if (!position) return;
 		void mutate({
 			type: "createVariableNode",
 			variableId: variable.id,

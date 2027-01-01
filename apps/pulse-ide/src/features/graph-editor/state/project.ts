@@ -66,6 +66,7 @@ export function createProjectActions(
 					nodes: [],
 					edges: [],
 					selectedVariableId: null,
+					selectedProjectItem: null,
 					wirePointPreview: null,
 				});
 				applySnapshot(snapshot);

@@ -100,6 +100,7 @@ pub(crate) async fn create_project_item(
     section: ProjectFolderSection,
     folder_id: Option<Uuid>,
     name: String,
+    mode_enabled: Option<bool>,
 ) -> Result<(), String> {
     let create_folder = match (window.label(), section) {
         ("new-function", ProjectFolderSection::Functions)
@@ -131,7 +132,7 @@ pub(crate) async fn create_project_item(
                 },
             })?;
         } else {
-            editor.create_empty_routine(section, folder_id, name)?;
+            editor.create_empty_routine(section, folder_id, name, mode_enabled.unwrap_or(false))?;
         }
         state.sync_recovery(&editor);
         Ok(())

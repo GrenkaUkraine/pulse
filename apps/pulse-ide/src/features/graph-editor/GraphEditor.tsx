@@ -292,6 +292,7 @@ export default function GraphEditor({
 		) {
 			useGraphStore.setState({
 				selectedVariableId: null,
+				selectedProjectItem: null,
 				nodes: state.nodes.map((node) => ({
 					...node,
 					selected: node.id === target.nodeId,

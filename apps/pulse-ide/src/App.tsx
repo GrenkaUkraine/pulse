@@ -61,7 +61,7 @@ export default function App() {
 					<WorkbenchLayout
 						leftPanel={leftPanel}
 						variables={variables}
-						onSelectVariable={() => setInspectorOpen(true)}
+						onInspectItem={() => setInspectorOpen(true)}
 						inspectorOpen={inspectorOpen}
 						outputOpen={outputOpen}
 					/>

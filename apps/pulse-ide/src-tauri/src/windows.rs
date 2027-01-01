@@ -129,7 +129,7 @@ pub(crate) async fn open_project_item_window(
     if let Some(folder_id) = folder_id {
         query.push_str(&format!("&folderId={folder_id}"));
     }
-    open_owned_window(&app, label, title, 180.0, &query)
+    open_owned_window(&app, label, title, 260.0, &query)
 }
 
 #[tauri::command]

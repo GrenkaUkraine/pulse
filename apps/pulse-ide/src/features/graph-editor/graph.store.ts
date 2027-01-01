@@ -82,10 +82,23 @@ export const useGraphStore = create<GraphState>((set, get) => {
 	return {
 		variables: [],
 		nodeDefinitions: [],
+		selectedProjectItem: null,
+		selectProjectItem: (selectedProjectItem) =>
+			set((state) => ({
+				selectedProjectItem,
+				...(selectedProjectItem
+					? {
+							selectedVariableId: null,
+							nodes: state.nodes.map((node) => ({ ...node, selected: false })),
+							edges: state.edges.map((edge) => ({ ...edge, selected: false })),
+						}
+					: {}),
+			})),
 		selectedVariableId: null,
 		selectVariable: (selectedVariableId) =>
 			set((state) => ({
 				selectedVariableId,
+				selectedProjectItem: null,
 				...(selectedVariableId
 					? {
 							nodes: state.nodes.map((node) => ({ ...node, selected: false })),
@@ -129,7 +142,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
 				...(changes.some(
 					(change) => change.type === "select" && change.selected,
 				)
-					? { selectedVariableId: null }
+					? { selectedVariableId: null, selectedProjectItem: null }
 					: {}),
 			});
 			const ids = new Set(
@@ -146,6 +159,11 @@ export const useGraphStore = create<GraphState>((set, get) => {
 		},
 		onEdgesChange(changes) {
 			set({
+				...(changes.some(
+					(change) => change.type === "select" && change.selected,
+				)
+					? { selectedProjectItem: null }
+					: {}),
 				edges: applyEdgeChanges(
 					changes.filter((change) => change.type === "select"),
 					get().edges,

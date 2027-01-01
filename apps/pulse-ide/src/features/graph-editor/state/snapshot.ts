@@ -90,7 +90,16 @@ export function snapshotState(
 	for (const edge of session.pendingConnections.values()) {
 		edges = previewConnection(edges, edge, nodes);
 	}
+	const selected = previous.selectedProjectItem;
+	const selectionItems =
+		selected?.kind === "folder" ? snapshot.project.folders : snapshot.routines;
 	return {
+		selectedProjectItem:
+			previous.graphId === snapshot.id &&
+			selected &&
+			selectionItems.some(({ id }) => id === selected.id)
+				? selected
+				: null,
 		variables: snapshot.variables,
 		nodeDefinitions: definitions,
 		selectedVariableId:

@@ -3,10 +3,13 @@ import PanelContainer from "../../../shared/ui/PanelContainer";
 import VariableInspector from "../../variables/VariableInspector";
 import { selectActiveRoutine, useGraphStore } from "../graph.store";
 import NodeInspector from "./node/NodeInspector";
+import FolderInspector from "./project/FolderInspector";
 import ProjectInspector from "./project/ProjectInspector";
 import RoutineInspector from "./RoutineInspector";
 
 export default function Inspector() {
+	const projectItem = useGraphStore((state) => state.selectedProjectItem);
+	const folders = useGraphStore((state) => state.project?.folders);
 	const routine = useGraphStore(selectActiveRoutine);
 	const routines = useGraphStore((state) => state.routines);
 	const nodes = useGraphStore((state) => state.nodes);
@@ -15,6 +18,15 @@ export default function Inspector() {
 			(variable) => variable.id === state.selectedVariableId,
 		),
 	);
+	if (projectItem?.kind === "folder") {
+		const folder = folders?.find(({ id }) => id === projectItem.id);
+		if (folder) return <FolderInspector key={folder.id} folder={folder} />;
+	}
+	if (projectItem?.kind === "routine") {
+		const selected = routines.find(({ id }) => id === projectItem.id);
+		if (selected)
+			return <RoutineInspector key={selected.id} routine={selected} />;
+	}
 	if (variable)
 		return <VariableInspector key={variable.id} variable={variable} />;
 	const selected = nodes.filter((node) => node.selected);

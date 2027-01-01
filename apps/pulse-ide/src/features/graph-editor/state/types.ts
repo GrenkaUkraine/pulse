@@ -14,7 +14,14 @@ import type {
 import type { NodeDefinition, NodeInstance } from "../node.types";
 import type { PulseNodeType } from "../PulseNode";
 
+export interface ProjectItemSelection {
+	kind: "folder" | "routine";
+	id: string;
+}
+
 export interface GraphState {
+	selectedProjectItem: ProjectItemSelection | null;
+	selectProjectItem: (item: ProjectItemSelection | null) => void;
 	variables: VariableDefinition[];
 	nodeDefinitions: NodeDefinition[];
 	selectedVariableId: string | null;

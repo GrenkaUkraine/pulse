@@ -16,6 +16,7 @@ import type {
 	RoutineSignature,
 } from "../graph.api";
 import { useGraphStore, waitForGraphActions } from "../graph.store";
+import ProjectItemFields from "./project/ProjectItemFields";
 import InspectorSection from "./shared/InspectorSection";
 
 const dataTypes = [
@@ -53,12 +54,7 @@ export default function RoutineInspector({
 		} while (useGraphStore.getState().pending > 0);
 		const store = useGraphStore.getState();
 		const current = store.routines.find(({ id }) => id === routine.id);
-		if (
-			!current ||
-			store.graphId !== graphId ||
-			store.activeRoutine !== (boundary === "on" ? null : routine.id)
-		)
-			return false;
+		if (!current || store.graphId !== graphId) return false;
 		const saved = await store.mutate({
 			type: "updateRoutine",
 			signature: edit(current),
@@ -93,6 +89,42 @@ export default function RoutineInspector({
 			className="min-h-0"
 		>
 			<ScrollArea type="auto" scrollbars="vertical" className="min-h-0 flex-1">
+				{!boundary && (
+					<ProjectItemFields
+						name={routine.name}
+						section={routine.section}
+						location={routine.folderId}
+						onRename={(name) =>
+							editSignature((current) => ({ ...current, name }))
+						}
+						onMove={(folderId) =>
+							void editSignature((current) => ({ ...current, folderId }))
+						}
+					/>
+				)}
+				{!boundary && isEvent && (
+					<label
+						htmlFor="routine-processing"
+						className="flex items-center justify-between gap-ui-2 py-ui-2 text-xs"
+					>
+						Processing graph
+						<Switch
+							id="routine-processing"
+							size="1"
+							checked={processed}
+							onCheckedChange={(enabled) =>
+								void editSignature((current) => ({
+									...current,
+									eventProcessing: {
+										enabled,
+										payload:
+											current.eventProcessing?.payload ?? current.parameters,
+									},
+								}))
+							}
+						/>
+					</label>
+				)}
 				{!boundary && !isEvent && (
 					<label
 						htmlFor="routine-execution"
@@ -135,9 +167,8 @@ export default function RoutineInspector({
 					)}
 				{failed && (
 					<Text role="alert" color="red" size="1">
-						Pin names must be unique. Disconnect affected wires before changing
-						a pin type or removing a pin. Disconnect execution wires before
-						turning off execution ports.
+						Check for duplicate names or disconnect affected wires before
+						changing ports or modes.
 					</Text>
 				)}
 			</ScrollArea>

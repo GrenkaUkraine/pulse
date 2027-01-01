@@ -1,6 +1,6 @@
 use super::{GraphAction, state::EditorState};
 use pulse_core::{
-    graph::{Graph, Routine, RoutinePortNode, RoutineSignature},
+    graph::{EventProcessing, Graph, Routine, RoutinePortNode, RoutineSignature},
     node::NodePosition,
     project::ProjectFolderSection,
 };
@@ -13,8 +13,10 @@ impl EditorState {
         section: ProjectFolderSection,
         folder_id: Option<Uuid>,
         name: String,
+        mode_enabled: bool,
     ) -> Result<(), String> {
         let id = Uuid::new_v4();
+        let is_event = section == ProjectFolderSection::Events;
         self.apply(GraphAction::CreateRoutine {
             signature: RoutineSignature {
                 id,
@@ -23,11 +25,14 @@ impl EditorState {
                 folder_id,
                 parameters: Vec::new(),
                 outputs: Vec::new(),
-                execution: false,
-                event_processing: None,
+                execution: !is_event && mode_enabled,
+                event_processing: (is_event && mode_enabled).then_some(EventProcessing {
+                    enabled: true,
+                    payload: Vec::new(),
+                }),
             },
         })?;
-        self.active_routine = (section == ProjectFolderSection::Functions).then_some(id);
+        self.active_routine = (!is_event || mode_enabled).then_some(id);
         Ok(())
     }
 }

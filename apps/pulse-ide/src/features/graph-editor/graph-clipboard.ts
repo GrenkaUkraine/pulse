@@ -115,6 +115,7 @@ async function insertFragment(
 	const state = useGraphStore.getState();
 	useGraphStore.setState({
 		selectedVariableId: null,
+		selectedProjectItem: null,
 		nodes: state.nodes.map((node) => ({
 			...node,
 			selected: inserted.has(node.id),
@@ -156,6 +157,7 @@ export function setGraphSelection(selected: boolean) {
 	if (!graph) return;
 	useGraphStore.setState({
 		selectedVariableId: null,
+		selectedProjectItem: null,
 		nodes: graph.nodes.map((node) => ({ ...node, selected })),
 		edges: graph.edges.map((edge) => ({ ...edge, selected })),
 	});

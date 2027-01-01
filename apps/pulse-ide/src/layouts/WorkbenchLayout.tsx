@@ -29,7 +29,7 @@ const panelResizeLabel: Record<LeftPanel, string> = {
 interface WorkbenchLayoutProps {
 	leftPanel: LeftPanel | null;
 	variables: VariableDefinition[];
-	onSelectVariable: () => void;
+	onInspectItem: () => void;
 	inspectorOpen: boolean;
 	outputOpen: boolean;
 }
@@ -37,7 +37,7 @@ interface WorkbenchLayoutProps {
 export default function WorkbenchLayout({
 	leftPanel,
 	variables,
-	onSelectVariable,
+	onInspectItem,
 	inspectorOpen,
 	outputOpen,
 }: WorkbenchLayoutProps) {
@@ -144,7 +144,10 @@ export default function WorkbenchLayout({
 											}}
 											preview={preview}
 											activePath={activePath}
+											onSelectItem={onInspectItem}
+											onUseGraph={() => setSelectedFile(null)}
 											onOpenGraph={(id) => {
+												useGraphStore.getState().selectProjectItem(null);
 												setFocusRequest(null);
 												void showProjectGraph(id);
 											}}
@@ -160,7 +163,7 @@ export default function WorkbenchLayout({
 									) : (
 										<VariablesPanel
 											variables={variables}
-											onSelect={onSelectVariable}
+											onSelect={onInspectItem}
 										/>
 									)}
 								</Panel>
