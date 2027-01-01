@@ -37,7 +37,7 @@ impl StructuredFlow {
                 } => {
                     Successors::Branch(context.next(*id, when_true), context.next(*id, when_false))
                 }
-                LoweredNode::Return { .. } => Successors::Next(None),
+                LoweredNode::Return { .. } | LoweredNode::Emit { .. } => Successors::Next(None),
                 LoweredNode::Boundary
                 | LoweredNode::Expression { .. }
                 | LoweredNode::RoutineCall { .. } => {

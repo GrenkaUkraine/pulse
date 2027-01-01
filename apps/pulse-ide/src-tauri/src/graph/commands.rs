@@ -80,7 +80,13 @@ pub(crate) fn open_routine(
         .0
         .lock()
         .map_err(|_| "Graph state is unavailable".to_owned())?;
-    if editor.graph.id() != graph_id || id.is_some_and(|id| editor.graph.routine(id).is_none()) {
+    if editor.graph.id() != graph_id
+        || id.is_some_and(|id| {
+            editor.graph.routine(id).is_none_or(|routine| {
+                routine.signature.is_event() && !routine.signature.processes_event()
+            })
+        })
+    {
         return Err("The project graph is unavailable".to_owned());
     }
     editor.active_routine = id;

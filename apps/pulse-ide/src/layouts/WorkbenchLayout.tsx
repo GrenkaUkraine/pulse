@@ -99,6 +99,27 @@ export default function WorkbenchLayout({
 		});
 	}
 
+	async function showProjectGraph(id: string | null) {
+		const initial = useGraphStore.getState();
+		const event = initial.routines.find(
+			(routine) => routine.id === id && routine.section === "events",
+		);
+		if (
+			!(await openRoutine(event && !event.eventProcessing?.enabled ? null : id))
+		)
+			return;
+		const current = useGraphStore.getState();
+		if (current.graphId !== initial.graphId) return;
+		setSelectedFile(null);
+		if (event && current.graphId && current.activeRoutine === null) {
+			const node = current.nodes.find(
+				(node) => node.data.typeId === `routine.on.${event.id}`,
+			);
+			if (node)
+				setFocusRequest({ graphId: current.graphId, nodeIds: [node.id] });
+		}
+	}
+
 	return (
 		<ReactFlowProvider>
 			<Group orientation="vertical" className="h-full min-h-0">
@@ -124,9 +145,8 @@ export default function WorkbenchLayout({
 											preview={preview}
 											activePath={activePath}
 											onOpenGraph={(id) => {
-												setSelectedFile(null);
 												setFocusRequest(null);
-												void openRoutine(id);
+												void showProjectGraph(id);
 											}}
 											onOpenFile={(path) => {
 												if (graphId)

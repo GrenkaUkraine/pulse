@@ -7,7 +7,9 @@ mod variables;
 mod wire_routes;
 
 pub use comments::GraphComment;
-pub use routines::{Routine, RoutineParameter, RoutinePortNode, RoutineSignature, RoutineUsage};
+pub use routines::{
+    EventProcessing, Routine, RoutineParameter, RoutinePortNode, RoutineSignature, RoutineUsage,
+};
 
 use crate::{
     connection::Connection,

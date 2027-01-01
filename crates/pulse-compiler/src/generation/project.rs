@@ -23,12 +23,12 @@ pub fn generate_project_with_registry(
     context
         .used_modules
         .extend(routines.modules.iter().cloned());
-    for declaration in routines.event_declarations {
+    for declaration in routines.main_declarations {
         if !context.declarations.contains(&declaration) {
             context.declarations.push(declaration);
         }
     }
-    for initializer in routines.event_setup {
+    for initializer in routines.setup_initializers {
         if !context.setup.contains(&initializer) {
             context.setup.push(initializer);
         }
@@ -104,7 +104,7 @@ pub fn generate_project_with_registry(
         source.push_str(&routines.event_prototypes);
         source.push('\n');
     }
-    source.push_str(&routines.event_source);
+    source.push_str(&routines.main_source);
     source.push_str("void setup() {\n");
     local_declarations(&mut source, &context.setup_declarations);
     for pin in &board.pins {

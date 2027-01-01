@@ -9,6 +9,15 @@ use uuid::Uuid;
 impl Graph {
     pub fn add_node(&mut self, node: Node) -> Result<(), Error> {
         self.validate_variable_node(&node)?;
+        if self.routine_for_event_entry(node.node_type()).is_some()
+            && self
+                .nodes()
+                .any(|existing| existing.node_type() == node.node_type())
+        {
+            return Err(Error::InvalidRoutine(
+                "This event already has a handler on Main Graph".to_owned(),
+            ));
+        }
         if self.nodes.contains_key(&node.id()) {
             return Err(Error::DuplicateId(node.id().to_string()));
         }

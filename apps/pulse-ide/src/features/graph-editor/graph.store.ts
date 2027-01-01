@@ -21,9 +21,23 @@ export function selectActiveRoutine(state: GraphState) {
 export function selectGraphScope(state: GraphState) {
 	const active = selectActiveRoutine(state);
 	if (!active) return "main";
-	return active.section === "events" || active.execution
+	return active.execution || active.section === "events"
 		? "execution"
 		: "function";
+}
+
+export function routinePaletteDefinitions(
+	state: Pick<GraphState, "nodeDefinitions" | "nodes">,
+) {
+	const placed = new Set(state.nodes.map((node) => node.data.typeId));
+	return state.nodeDefinitions.filter(
+		(node) =>
+			node.id.startsWith("routine.call.") ||
+			node.id.startsWith("routine.emit.") ||
+			(node.kind === "event" &&
+				node.id.startsWith("routine.on.") &&
+				!placed.has(node.id)),
+	);
 }
 
 export function waitForGraphActions(): Promise<void> {
@@ -41,7 +55,8 @@ export function readGraphFragment(
 	if (snapshot?.id !== graphId) return;
 	const nodes = snapshot.nodes.filter(
 		(node) =>
-			nodeIds.has(node.id) && !/^routine\.(inputs|return)\./.test(node.typeId),
+			nodeIds.has(node.id) &&
+			!/^routine\.(inputs|return|on)\./.test(node.typeId),
 	);
 	const included = new Set(nodes.map(({ id }) => id));
 	return {

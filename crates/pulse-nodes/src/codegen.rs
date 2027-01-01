@@ -118,7 +118,10 @@ pub(crate) fn validate(node: &NodeDefinition) -> Result<(), String> {
     let mut execution = Vec::new();
     let mut outputs = HashMap::new();
     match &lowered {
-        LoweredNode::Boundary | LoweredNode::Return { .. } | LoweredNode::RoutineCall { .. } => {
+        LoweredNode::Boundary
+        | LoweredNode::Emit { .. }
+        | LoweredNode::Return { .. }
+        | LoweredNode::RoutineCall { .. } => {
             return Err(
                 "Graph boundaries and routine calls are reserved for project routines".to_owned(),
             );

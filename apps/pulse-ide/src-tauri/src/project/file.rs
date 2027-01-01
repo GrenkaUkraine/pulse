@@ -5,7 +5,7 @@ use pulse_core::{
     variable::{Variable, VariableType},
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 #[derive(Deserialize, Serialize)]
@@ -32,7 +32,8 @@ pub(super) struct ProjectFile {
 #[serde(deny_unknown_fields)]
 struct RoutineFile {
     signature: SavedSignature,
-    graph: ProjectGraph,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    graph: Option<ProjectGraph>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -78,6 +79,7 @@ impl SavedSignature {
                     section: saved.section,
                     outputs: outputs.into_iter().collect(),
                     execution: false,
+                    event_processing: None,
                 }
             }
         }
@@ -103,7 +105,9 @@ impl From<&Graph> for ProjectFile {
                 .filter(|routine| routine.signature.section == section)
                 .map(|routine| RoutineFile {
                     signature: SavedSignature::Current(routine.signature.clone()),
-                    graph: ProjectGraph::from(&routine.graph),
+                    graph: (!routine.signature.is_event()
+                        || routine.signature.event_processing.is_some())
+                    .then(|| ProjectGraph::from(&routine.graph)),
                 })
                 .collect()
         };
@@ -134,9 +138,10 @@ impl ProjectFile {
                 self.format_version
             ));
         }
+        let mut main = self.graph;
         let mut graph = Graph::with_board(self.name, &self.board_id)
             .map_err(|error| error.to_string())?
-            .with_id(self.graph.id);
+            .with_id(main.id);
         graph
             .set_serial_baud_rate(self.serial_baud_rate)
             .map_err(|error| error.to_string())?;
@@ -189,10 +194,21 @@ impl ProjectFile {
             }
             let mut body = Graph::with_board(&signature.name, &self.board_id)
                 .map_err(|error| error.to_string())?
-                .with_id(body_file.id);
+                .with_id(signature.id);
             body.inherit_project_context(graph.project(), graph.variables())
                 .map_err(|error| error.to_string())?;
-            body_file.populate(&mut body, &signatures, &old_result_ports)?;
+            if let Some(body_file) = body_file {
+                if body_file.id != signature.id {
+                    return Err("Invalid routine graph ID".to_owned());
+                }
+                if signature.is_event() && signature.event_processing.is_none() {
+                    main.append_event_handler(body_file)?;
+                } else {
+                    body_file.populate(&mut body, &signatures, &old_result_ports)?;
+                }
+            } else if !signature.is_event() || signature.event_processing.is_some() {
+                return Err("Routine graph is missing".to_owned());
+            }
             graph
                 .add_routine(Routine {
                     signature,
@@ -200,8 +216,7 @@ impl ProjectFile {
                 })
                 .map_err(|error| error.to_string())?;
         }
-        self.graph
-            .populate(&mut graph, &signatures, &old_result_ports)?;
+        main.populate(&mut graph, &signatures, &old_result_ports)?;
         Ok(graph)
     }
 }
@@ -218,6 +233,83 @@ impl From<&Graph> for ProjectGraph {
 }
 
 impl ProjectGraph {
+    fn append_event_handler(&mut self, mut handler: Self) -> Result<(), String> {
+        if handler.nodes.is_empty() && handler.comments.is_empty() && handler.connections.is_empty()
+        {
+            return Ok(());
+        }
+        fn reserve(used: &mut BTreeSet<Uuid>, mut id: Uuid) -> Uuid {
+            while !used.insert(id) {
+                id = Uuid::new_v4();
+            }
+            id
+        }
+        let bottom = self
+            .nodes
+            .iter()
+            .map(|node| node.position.y + 150.0)
+            .chain(
+                self.comments
+                    .iter()
+                    .map(|comment| comment.position.y + comment.height),
+            )
+            .reduce(f32::max);
+        let top = handler
+            .nodes
+            .iter()
+            .map(|node| node.position.y)
+            .chain(handler.comments.iter().map(|comment| comment.position.y))
+            .reduce(f32::min)
+            .unwrap_or_default();
+        let offset = bottom.map_or(0.0, |bottom| bottom + 120.0 - top);
+
+        let mut nodes = self.nodes.iter().map(|node| node.id).collect();
+        let mut ids = BTreeMap::new();
+        for node in &mut handler.nodes {
+            let id = reserve(&mut nodes, node.id);
+            if ids.insert(node.id, id).is_some() {
+                return Err("Duplicate node ID in event handler".to_owned());
+            }
+            node.id = id;
+            if RoutinePortNode::parse(&node.type_id) == Some((RoutinePortNode::Inputs, handler.id))
+            {
+                node.type_id = RoutinePortNode::On.type_id(handler.id);
+            }
+            node.position.y += offset;
+        }
+        let mut comments = self.comments.iter().map(|comment| comment.id).collect();
+        for comment in &mut handler.comments {
+            comment.id = reserve(&mut comments, comment.id);
+            comment.position.y += offset;
+        }
+        let mut edges = self.connections.iter().map(|edge| edge.id).collect();
+        let mut points = self
+            .connections
+            .iter()
+            .flat_map(|edge| edge.route.iter().map(|point| point.id))
+            .collect();
+        let mut point_ids = BTreeMap::new();
+        for edge in &mut handler.connections {
+            edge.id = reserve(&mut edges, edge.id);
+            edge.source = *ids
+                .get(&edge.source)
+                .ok_or("Event connection source is missing")?;
+            edge.target = *ids
+                .get(&edge.target)
+                .ok_or("Event connection target is missing")?;
+            for point in &mut edge.route {
+                point.id = *point_ids
+                    .entry(point.id)
+                    .or_insert_with(|| reserve(&mut points, point.id));
+                point.position.y += offset;
+            }
+        }
+        self.nodes.extend(handler.nodes);
+        self.comments.extend(handler.comments);
+        self.connections.extend(handler.connections);
+        Ok(())
+    }
+
     fn populate(
         self,
         graph: &mut Graph,

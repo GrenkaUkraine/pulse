@@ -255,6 +255,7 @@ export default function ProjectExplorer({
 					graphId={routineEdit.graphId}
 					folders={folders}
 					onClose={() => setRoutineEdit(null)}
+					onOpenGraph={onOpenGraph}
 				/>
 			)}
 			{deleting?.graphId === graphId && (

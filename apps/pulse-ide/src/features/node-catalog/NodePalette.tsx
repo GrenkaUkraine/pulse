@@ -6,7 +6,11 @@ import { ScrollArea, TextField } from "@radix-ui/themes";
 import { useState } from "react";
 import { cn } from "../../shared/lib/cn";
 import PanelContainer from "../../shared/ui/PanelContainer";
-import { selectGraphScope, useGraphStore } from "../graph-editor/graph.store";
+import {
+	routinePaletteDefinitions,
+	selectGraphScope,
+	useGraphStore,
+} from "../graph-editor/graph.store";
 import {
 	isNodeAvailable,
 	type NodeDefinition,
@@ -17,15 +21,17 @@ import PaletteNodeItem from "./PaletteNodeItem";
 export default function NodePalette() {
 	const catalog = useCatalogStore((state) => state.definitions);
 	const scope = useGraphStore(selectGraphScope);
-	const routineDefinitions = useGraphStore((state) => state.nodeDefinitions);
+	const graphDefinitions = useGraphStore((state) => state.nodeDefinitions);
+	const graphNodes = useGraphStore((state) => state.nodes);
+	const routineDefinitions = routinePaletteDefinitions({
+		nodeDefinitions: graphDefinitions,
+		nodes: graphNodes,
+	});
 	const status = useCatalogStore((state) => state.status);
 	const error = useCatalogStore((state) => state.error);
 	const loading = status === "idle" || status === "loading";
 	const categories: PaletteCategoryDefinition[] = [];
-	for (const node of [
-		...catalog,
-		...routineDefinitions.filter((item) => item.id.startsWith("routine.call.")),
-	]) {
+	for (const node of [...catalog, ...routineDefinitions]) {
 		if (!isNodeAvailable(node.kind, scope)) continue;
 		let category = categories.find((item) => item.id === node.category.id);
 		if (!category) {

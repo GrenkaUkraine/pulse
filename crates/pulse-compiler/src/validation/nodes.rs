@@ -33,6 +33,12 @@ pub(super) fn validate_node(
         }];
     }
     let mut errors = Vec::new();
+    if models.needs_event_handler(&definition.id) {
+        errors.push(Error::InvalidCodegen {
+            node_id: node.id(),
+            message: "Place this event's On handler on Main Graph.".to_owned(),
+        });
+    }
     for port in &definition.ports {
         let compatible = node.get_port(&port.id).is_some_and(|actual| {
             actual.kind() == &port.kind

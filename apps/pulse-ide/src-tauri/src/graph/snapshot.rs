@@ -66,7 +66,12 @@ impl From<&EditorState> for GraphSnapshot {
                 snapshot.variables.clear();
                 snapshot.variable_node_definitions.clear();
             }
-            for role in routine.signature.boundary_roles() {
+            for role in routine.signature.boundary_roles().chain(
+                routine
+                    .signature
+                    .processes_event()
+                    .then_some(RoutinePortNode::Emit),
+            ) {
                 snapshot
                     .routine_node_definitions
                     .push(crate::catalog::CatalogEntry::from(
@@ -99,11 +104,15 @@ impl From<&Graph> for GraphSnapshot {
                 .routines()
                 .iter()
                 .filter(|routine| routine.signature.is_callable())
-                .map(|routine| {
-                    crate::catalog::CatalogEntry::from(pulse_nodes::routines::definition(
-                        &routine.signature,
-                        RoutinePortNode::Call,
-                    ))
+                .flat_map(|routine| {
+                    std::iter::once(RoutinePortNode::Call)
+                        .chain(routine.signature.is_event().then_some(RoutinePortNode::On))
+                        .map(|role| {
+                            crate::catalog::CatalogEntry::from(pulse_nodes::routines::definition(
+                                &routine.signature,
+                                role,
+                            ))
+                        })
                 })
                 .collect(),
             project: ProjectSnapshot {

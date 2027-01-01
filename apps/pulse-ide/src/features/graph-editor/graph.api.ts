@@ -54,10 +54,12 @@ export interface RoutineSignature {
 	section: ProjectFolderSection;
 	outputs: RoutineParameter[];
 	execution: boolean;
+	eventProcessing?: { enabled: boolean; payload: RoutineParameter[] };
 }
 
 export interface RoutineUsage {
 	callNodes: number;
+	handlerNodes: number;
 	wires: number;
 }
 

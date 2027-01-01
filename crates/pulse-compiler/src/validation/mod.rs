@@ -13,10 +13,7 @@ use crate::{
     error::Error,
 };
 use pulse_codegen::model::EntryTarget;
-use pulse_core::{
-    graph::{Graph, Routine},
-    port::PortKind,
-};
+use pulse_core::{graph::Graph, port::PortKind};
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
@@ -50,15 +47,23 @@ pub(crate) fn analyze<'a>(
         registry,
         EntryTarget::Setup,
         Some(EntryTarget::Loop),
+        None,
     )
 }
 
 pub(crate) fn analyze_event<'a>(
-    routine: &'a Routine,
-    project: &Graph,
+    project: &'a Graph,
     registry: &Registry,
+    entry: Uuid,
 ) -> Result<Analysis<'a>, Vec<Error>> {
-    analyze_execution(&routine.graph, project, registry, EntryTarget::Event, None)
+    analyze_execution(
+        project,
+        project,
+        registry,
+        EntryTarget::Event,
+        None,
+        Some(entry),
+    )
 }
 
 pub(crate) fn analyze_execution<'a>(
@@ -67,6 +72,7 @@ pub(crate) fn analyze_execution<'a>(
     registry: &Registry,
     first: EntryTarget,
     second: Option<EntryTarget>,
+    first_node: Option<Uuid>,
 ) -> Result<Analysis<'a>, Vec<Error>> {
     let board = graph
         .project()
@@ -74,7 +80,7 @@ pub(crate) fn analyze_execution<'a>(
         .ok_or_else(|| vec![Error::UnknownBoard(graph.project().board_id().to_owned())])?;
     let models = NodeModels::new(graph, project, registry);
     let mut errors = Vec::new();
-    let mut roots = Vec::new();
+    let mut roots: Vec<_> = first_node.into_iter().collect();
     let mut entry = |target| match find_entry(&models.lowered, target) {
         Ok(id) => {
             roots.extend(id);
@@ -88,7 +94,7 @@ pub(crate) fn analyze_execution<'a>(
             None
         }
     };
-    let setup = entry(first);
+    let setup = first_node.or_else(|| entry(first));
     let loop_entry = second.and_then(entry);
     let connections = Connections::new(graph);
     let (execution_nodes, execution_errors) =

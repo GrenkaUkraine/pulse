@@ -4,8 +4,8 @@ use crate::{
     validation,
 };
 use pulse_codegen::model::EntryTarget;
-use pulse_core::graph::{Graph, Routine, RoutinePortNode};
-use pulse_nodes::routines::{cpp_type, result_fields, result_type, symbol};
+use pulse_core::graph::{Graph, Routine, RoutineParameter, RoutinePortNode};
+use pulse_nodes::routines::{cpp_type, handler_symbol, result_fields, result_type, symbol};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use uuid::Uuid;
 
@@ -14,44 +14,64 @@ pub(crate) struct Routines {
     pub function_header: String,
     pub function_source: String,
     pub event_prototypes: String,
-    pub event_source: String,
-    pub event_declarations: Vec<String>,
-    pub event_setup: Vec<String>,
+    pub main_source: String,
+    pub main_declarations: Vec<String>,
+    pub setup_initializers: Vec<String>,
     pub modules: BTreeSet<String>,
+}
+
+struct CallSite {
+    target: Uuid,
+    graph_id: Uuid,
+    node_id: Uuid,
+}
+
+fn call_sites(analysis: &Analysis<'_>) -> Vec<CallSite> {
+    analysis
+        .definitions
+        .iter()
+        .filter_map(|(&node_id, definition)| {
+            let (role, target) = RoutinePortNode::parse(&definition.id)?;
+            (role == RoutinePortNode::Call).then_some(CallSite {
+                target,
+                graph_id: analysis.graph.id(),
+                node_id,
+            })
+        })
+        .collect()
 }
 
 pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, Vec<Diagnostic>> {
     let mut output = Routines::default();
     let mut function_declarations = BTreeSet::new();
     let mut errors = Vec::new();
-    let mut calls = BTreeMap::<Uuid, Vec<(Uuid, Uuid)>>::new();
+    let mut calls = BTreeMap::<Uuid, Vec<CallSite>>::new();
     for routine in project.routines() {
         let signature = &routine.signature;
         if !signature.is_callable() {
+            continue;
+        }
+        if signature.is_event() {
+            match render_event(routine, project, registry, &mut output) {
+                Ok(sites) => {
+                    calls.insert(signature.id, sites);
+                }
+                Err(invalid) => errors.extend(invalid),
+            }
             continue;
         }
         let report = |error| Diagnostic {
             graph_id: routine.graph.id(),
             error,
         };
-        let (analysis, inputs, result) = match analyze(routine, project, registry) {
+        let (analysis, inputs, result) = match analyze_function(routine, project, registry) {
             Ok(analyzed) => analyzed,
             Err(invalid) => {
                 errors.extend(invalid.into_iter().map(report));
                 continue;
             }
         };
-        calls.insert(
-            signature.id,
-            analysis
-                .definitions
-                .iter()
-                .filter_map(|(&id, definition)| {
-                    let (role, target) = RoutinePortNode::parse(&definition.id)?;
-                    (role == RoutinePortNode::Call).then_some((target, id))
-                })
-                .collect(),
-        );
+        calls.insert(signature.id, call_sites(&analysis));
         let mut context = match Context::new(analysis) {
             Ok(context) => context,
             Err(error) => {
@@ -65,7 +85,6 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
             arguments.push(format!("{} {name}", cpp_type(parameter.data_type).cpp()));
             context.set_parameter(inputs, parameter.id.to_string(), name);
         }
-        let event = signature.is_event();
         let result_name = if signature.outputs.is_empty() {
             "void".to_owned()
         } else {
@@ -76,7 +95,7 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
             symbol(signature),
             arguments.join(", ")
         );
-        if event || signature.execution {
+        if signature.execution {
             context.variable_names = crate::symbols::variable_names(project.variables());
         }
         if let Err(error) = context.prepare() {
@@ -100,39 +119,28 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
                 continue;
             }
         };
-        if event {
-            output
-                .event_prototypes
-                .push_str(&format!("static {prototype};\n"));
-            output
-                .event_source
-                .push_str(&format!("static {prototype} {{\n{body}}}\n\n"));
-            output.event_declarations.extend(context.declarations);
-            output.event_setup.extend(context.setup);
-        } else {
-            if !signature.outputs.is_empty() {
-                output
-                    .function_header
-                    .push_str(&format!("struct {result_name} {{\n"));
-                for (pin, field) in signature.outputs.iter().zip(result_fields(signature)) {
-                    output
-                        .function_header
-                        .push_str(&format!("    {} {field};\n", cpp_type(pin.data_type).cpp()));
-                }
-                output.function_header.push_str("};\n\n");
-            }
+        if !signature.outputs.is_empty() {
             output
                 .function_header
-                .push_str(&format!("{prototype};\n\n"));
-            let definition = format!("{prototype} {{\n{body}}}\n\n");
-            if signature.execution {
-                output.event_source.push_str(&definition);
-                output.event_declarations.extend(context.declarations);
-                output.event_setup.extend(context.setup);
-            } else {
-                output.function_source.push_str(&definition);
-                function_declarations.extend(context.declarations);
+                .push_str(&format!("struct {result_name} {{\n"));
+            for (pin, field) in signature.outputs.iter().zip(result_fields(signature)) {
+                output
+                    .function_header
+                    .push_str(&format!("    {} {field};\n", cpp_type(pin.data_type).cpp()));
             }
+            output.function_header.push_str("};\n\n");
+        }
+        output
+            .function_header
+            .push_str(&format!("{prototype};\n\n"));
+        let definition = format!("{prototype} {{\n{body}}}\n\n");
+        if signature.execution {
+            output.main_source.push_str(&definition);
+            output.main_declarations.extend(context.declarations);
+            output.setup_initializers.extend(context.setup);
+        } else {
+            output.function_source.push_str(&definition);
+            function_declarations.extend(context.declarations);
         }
         output.modules.extend(context.used_modules);
     }
@@ -189,9 +197,135 @@ PulseMemo<Compute> pulse_memoize(Compute compute) {
     Ok(output)
 }
 
-fn analyze<'a>(
-    routine: &'a Routine,
+fn render_event(
+    routine: &Routine,
     project: &Graph,
+    registry: &Registry,
+    output: &mut Routines,
+) -> Result<Vec<CallSite>, Vec<Diagnostic>> {
+    use pulse_codegen::model::LoweredNode;
+    let signature = &routine.signature;
+    let on = RoutinePortNode::On.type_id(signature.id);
+    let mut handlers = project.nodes().filter(|node| node.node_type() == on);
+    let handler = handlers.next();
+    if let Some(duplicate) = handlers.next() {
+        return Err(vec![Diagnostic {
+            graph_id: project.id(),
+            error: Error::InvalidCodegen {
+                node_id: duplicate.id(),
+                message: format!("Only one On {} handler is allowed", signature.name),
+            },
+        }]);
+    }
+    let mut sites = Vec::new();
+    let emits = if signature.processes_event() {
+        let graph_id = routine.graph.id();
+        let analysis = validation::analyze_execution(
+            &routine.graph,
+            project,
+            registry,
+            EntryTarget::Event,
+            None,
+            None,
+        )
+        .map_err(|errors| {
+            errors
+                .into_iter()
+                .map(|error| Diagnostic { graph_id, error })
+                .collect::<Vec<_>>()
+        })?;
+        let entry = analysis
+            .setup_flow
+            .as_ref()
+            .map(|flow| flow.root)
+            .ok_or_else(|| {
+                vec![Diagnostic {
+                    graph_id,
+                    error: Error::InvalidCodegen {
+                        node_id: signature.id,
+                        message: "Event processing requires an Inputs node".to_owned(),
+                    },
+                }]
+            })?;
+        let emits = analysis
+            .lowered
+            .values()
+            .any(|node| matches!(node, LoweredNode::Emit { .. }));
+        sites.extend(render_event_body(
+            analysis,
+            entry,
+            &signature.parameters,
+            &symbol(signature),
+            output,
+        )?);
+        emits
+    } else {
+        true
+    };
+
+    if let Some(handler) = handler {
+        let analysis =
+            validation::analyze_event(project, registry, handler.id()).map_err(|errors| {
+                errors
+                    .into_iter()
+                    .map(|error| Diagnostic {
+                        graph_id: project.id(),
+                        error,
+                    })
+                    .collect::<Vec<_>>()
+            })?;
+        let handler_sites = render_event_body(
+            analysis,
+            handler.id(),
+            signature.event_payload(),
+            &handler_symbol(signature),
+            output,
+        )?;
+        if emits {
+            sites.extend(handler_sites);
+        }
+    }
+    Ok(sites)
+}
+
+fn render_event_body(
+    analysis: Analysis<'_>,
+    entry: Uuid,
+    parameters: &[RoutineParameter],
+    name: &str,
+    output: &mut Routines,
+) -> Result<Vec<CallSite>, Vec<Diagnostic>> {
+    let graph_id = analysis.graph.id();
+    let sites = call_sites(&analysis);
+    let report = |error| vec![Diagnostic { graph_id, error }];
+    let mut context = Context::new(analysis).map_err(report)?;
+    let arguments: Vec<_> = parameters
+        .iter()
+        .enumerate()
+        .map(|(index, parameter)| {
+            let name = format!("arg_{index}");
+            context.set_parameter(entry, parameter.id.to_string(), name.clone());
+            format!("{} {name}", cpp_type(parameter.data_type).cpp())
+        })
+        .collect();
+    context.prepare().map_err(report)?;
+    let mut body = String::new();
+    local_declarations(&mut body, &context.setup_declarations);
+    body.push_str(&chain(&context, context.setup_flow.as_ref()).map_err(report)?);
+    let prototype = format!("static void {name}({})", arguments.join(", "));
+    output.event_prototypes.push_str(&format!("{prototype};\n"));
+    output
+        .main_source
+        .push_str(&format!("{prototype} {{\n{body}}}\n\n"));
+    output.main_declarations.extend(context.declarations);
+    output.setup_initializers.extend(context.setup);
+    output.modules.extend(context.used_modules);
+    Ok(sites)
+}
+
+fn analyze_function<'a>(
+    routine: &'a Routine,
+    project: &'a Graph,
     registry: &Registry,
 ) -> Result<(Analysis<'a>, Uuid, Option<Uuid>), Vec<Error>> {
     let signature = &routine.signature;
@@ -211,14 +345,6 @@ fn analyze<'a>(
         }]
     };
     let inputs = boundary(RoutinePortNode::Inputs);
-    if signature.is_event() {
-        let inputs = inputs.ok_or_else(|| invalid("must have one On Event node"))?;
-        let analysis = validation::analyze_event(routine, project, registry)?;
-        if analysis.setup_flow.is_none() {
-            return Err(invalid("has no enabled On Event node"));
-        }
-        return Ok((analysis, inputs, None));
-    }
     let (Some(inputs), Some(result)) = (inputs, boundary(RoutinePortNode::Return)) else {
         return Err(invalid("must have one Inputs and one Return node"));
     };
@@ -228,6 +354,7 @@ fn analyze<'a>(
             project,
             registry,
             EntryTarget::Function,
+            None,
             None,
         )?;
         if !signature.outputs.is_empty()
@@ -248,7 +375,7 @@ fn analyze<'a>(
     Ok((analysis, inputs, Some(result)))
 }
 
-fn find_cycle(calls: &BTreeMap<Uuid, Vec<(Uuid, Uuid)>>) -> Option<(Uuid, Uuid)> {
+fn find_cycle(calls: &BTreeMap<Uuid, Vec<CallSite>>) -> Option<(Uuid, Uuid)> {
     let mut visited = HashSet::new();
     let mut visiting = HashSet::new();
     for &root in calls.keys() {
@@ -262,8 +389,8 @@ fn find_cycle(calls: &BTreeMap<Uuid, Vec<(Uuid, Uuid)>>) -> Option<(Uuid, Uuid)>
                     return caller;
                 }
                 stack.push((id, caller, true));
-                for &(target, node_id) in calls.get(&id).into_iter().flatten() {
-                    stack.push((target, Some((id, node_id)), false));
+                for site in calls.get(&id).into_iter().flatten() {
+                    stack.push((site.target, Some((site.graph_id, site.node_id)), false));
                 }
             }
         }

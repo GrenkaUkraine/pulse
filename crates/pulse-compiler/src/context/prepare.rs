@@ -71,6 +71,12 @@ impl Context<'_> {
         }
         match model {
             LoweredNode::Boundary | LoweredNode::Entry { .. } => {}
+            LoweredNode::Emit { call } => {
+                let (code, helpers) =
+                    self.render_statement(id, &pulse_codegen::model::Statement::Evaluate(call))?;
+                self.helpers.extend(helpers);
+                self.statements.insert(id, format!("{code}\nreturn;"));
+            }
             LoweredNode::Return { values } => {
                 let mut calls = BTreeSet::new();
                 let mut results = Vec::new();

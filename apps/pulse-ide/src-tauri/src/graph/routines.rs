@@ -24,9 +24,10 @@ impl EditorState {
                 parameters: Vec::new(),
                 outputs: Vec::new(),
                 execution: false,
+                event_processing: None,
             },
         })?;
-        self.active_routine = Some(id);
+        self.active_routine = (section == ProjectFolderSection::Functions).then_some(id);
         Ok(())
     }
 }
@@ -38,15 +39,26 @@ pub(super) fn create(project: &mut Graph, mut signature: RoutineSignature) -> Re
     let mut graph = Graph::with_board(&signature.name, project.project().board_id())
         .map_err(|error| error.to_string())?
         .with_id(signature.id);
-    for (role, x) in signature.boundary_roles().zip([30.0, 420.0]) {
-        let node = definition(&signature, role)
+    add_boundaries(&mut graph, &signature)?;
+    project
+        .add_routine(Routine { signature, graph })
+        .map_err(|error| error.to_string())
+}
+
+fn add_boundaries(graph: &mut Graph, signature: &RoutineSignature) -> Result<(), String> {
+    let roles = signature.boundary_roles().chain(
+        signature
+            .event_processing
+            .is_some()
+            .then_some(RoutinePortNode::Emit),
+    );
+    for (role, x) in roles.zip([30.0, 420.0]) {
+        let node = definition(signature, role)
             .instantiate(NodePosition { x, y: 80.0 })
             .map_err(|error| error.to_string())?;
         graph.add_node(node).map_err(|error| error.to_string())?;
     }
-    project
-        .add_routine(Routine { signature, graph })
-        .map_err(|error| error.to_string())
+    Ok(())
 }
 
 pub(super) fn update(project: &mut Graph, mut signature: RoutineSignature) -> Result<(), String> {
@@ -58,6 +70,11 @@ pub(super) fn update(project: &mut Graph, mut signature: RoutineSignature) -> Re
         .ok_or("Routine does not exist")?;
     if existing.signature.section != signature.section {
         return Err("A routine cannot change between a function and an event".to_owned());
+    }
+    let add_processor =
+        existing.signature.event_processing.is_none() && signature.event_processing.is_some();
+    if existing.signature.event_processing.is_some() && signature.event_processing.is_none() {
+        return Err("Turn off event processing to keep its graph as a draft".to_owned());
     }
     update_nodes(project, &signature)?;
     let ids: Vec<_> = project
@@ -74,6 +91,9 @@ pub(super) fn update(project: &mut Graph, mut signature: RoutineSignature) -> Re
         .graph
         .set_project_name(signature.name.clone())
         .map_err(|error| error.to_string())?;
+    if add_processor {
+        add_boundaries(&mut routine.graph, &signature)?;
+    }
     routine.signature = signature;
     Ok(())
 }

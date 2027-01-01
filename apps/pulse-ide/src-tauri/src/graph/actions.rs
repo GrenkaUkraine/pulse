@@ -317,7 +317,7 @@ pub(super) fn apply_edit(
                 .get_node(node_id)
                 .is_some_and(|node| RoutinePortNode::is_boundary(node.node_type()))
             {
-                return Err("Function boundaries cannot be disabled".to_owned());
+                return Err("Graph input and return nodes cannot be disabled".to_owned());
             }
             graph
                 .set_node_enabled(node_id, enabled)
@@ -370,9 +370,7 @@ pub(super) fn apply_edit(
             connection,
         } => {
             position.validate().map_err(|error| error.to_string())?;
-            if RoutinePortNode::is_boundary(&type_id) {
-                return Err("Function boundaries are created with the function".to_owned());
-            }
+            validate_routine_placement(graph, &type_id, signatures)?;
             let definition = pulse_nodes::routines::resolve(signatures, &type_id)
                 .ok_or_else(|| format!("Unknown node type: {type_id}"))?;
             let node = definition
@@ -385,11 +383,8 @@ pub(super) fn apply_edit(
                 .project()
                 .board()
                 .ok_or_else(|| "Project board is unavailable".to_owned())?;
-            if nodes
-                .iter()
-                .any(|node| RoutinePortNode::is_boundary(&node.type_id))
-            {
-                return Err("Cannot paste function boundaries".to_owned());
+            for node in &nodes {
+                validate_routine_placement(graph, &node.type_id, signatures)?;
             }
             let node_ids: HashSet<_> = nodes.iter().map(|node| node.id).collect();
             if edges
@@ -534,4 +529,31 @@ fn add_new_node(
         .connect_or_replace(source, source_port, target, target_port)
         .map_err(|error| error.to_string())?;
     Ok(())
+}
+
+fn validate_routine_placement(
+    graph: &Graph,
+    type_id: &str,
+    signatures: &[RoutineSignature],
+) -> Result<(), String> {
+    let Some((role, id)) = RoutinePortNode::parse(type_id) else {
+        return Ok(());
+    };
+    match role {
+        RoutinePortNode::On if graph.routine_for_event_entry(type_id).is_none() => {
+            Err("Place event handlers on Main Graph".to_owned())
+        }
+        RoutinePortNode::Emit
+            if id != graph.id()
+                || !signatures
+                    .iter()
+                    .any(|signature| signature.id == id && signature.processes_event()) =>
+        {
+            Err("Place Emit in the event's processing graph".to_owned())
+        }
+        RoutinePortNode::Inputs | RoutinePortNode::Return => {
+            Err("This boundary node is created with its graph".to_owned())
+        }
+        _ => Ok(()),
+    }
 }

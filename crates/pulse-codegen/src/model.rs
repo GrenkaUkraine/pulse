@@ -40,6 +40,9 @@ impl Statement {
 #[derive(Clone, Debug)]
 pub enum LoweredNode {
     Boundary,
+    Emit {
+        call: Expression,
+    },
     Return {
         values: Vec<Expression>,
     },
@@ -79,6 +82,7 @@ impl LoweredNode {
                 ..
             } => vec![when_true, when_false],
             Self::Boundary
+            | Self::Emit { .. }
             | Self::Return { .. }
             | Self::Expression { .. }
             | Self::RoutineCall { .. } => Vec::new(),
@@ -92,6 +96,7 @@ impl LoweredNode {
                 condition: expression,
                 ..
             } => vec![expression],
+            Self::Emit { call } => vec![call],
             Self::Return { values } => values.iter().collect(),
             Self::RoutineCall { arguments, .. } => arguments.iter().collect(),
             Self::Statement { body, setup, .. } => body

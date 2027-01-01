@@ -49,6 +49,9 @@ pub(crate) fn prune(models: &mut BTreeMap<Uuid, LoweredNode>, inputs: &Inputs, o
                     }
                 }
             }
+            LoweredNode::Emit { call } => {
+                mark(call, *id, inputs, &mut used, &mut pending);
+            }
             LoweredNode::Return { values } => {
                 for value in values {
                     mark(value, *id, inputs, &mut used, &mut pending);

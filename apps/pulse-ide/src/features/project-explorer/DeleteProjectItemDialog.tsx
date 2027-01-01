@@ -101,17 +101,18 @@ export default function DeleteProjectItemDialog({
 						</>
 					) : (
 						<>
-							Delete <strong>{target.name}</strong> and its graph? You can undo
-							this change.
+							Delete <strong>{target.name}</strong>
+							{title === "Function" ? " and its graph" : ""}? You can undo this
+							change.
 						</>
 					)}
 				</AlertDialog.Description>
 				{usage && (
 					<Text as="p" size="2" className="mt-ui-3">
 						Also removes {usage.callNodes}{" "}
-						{usage.callNodes === 1 ? "call node" : "call nodes"} and{" "}
-						{usage.wires} {usage.wires === 1 ? "wire" : "wires"} from other
-						graphs.
+						{usage.callNodes === 1 ? "call node" : "call nodes"}
+						{usage.handlerNodes > 0 ? ", the On node," : ""} and {usage.wires}{" "}
+						{usage.wires === 1 ? "wire" : "wires"}.
 					</Text>
 				)}
 				{kind === "routine" && !usage && !error && (

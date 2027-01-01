@@ -24,21 +24,24 @@ const dataTypes = [
 	"float",
 	"string",
 ] as const satisfies readonly RoutineDataType[];
-type RoutinePinList = "parameters" | "outputs";
+type RoutinePinList = "parameters" | "outputs" | "payload";
 
 export default function RoutineInspector({
 	routine,
 	boundary,
 }: {
 	routine: RoutineSignature;
-	boundary?: "inputs" | "return";
+	boundary?: "inputs" | "return" | "on" | "emit";
 }) {
 	const graphId = useGraphStore((state) => state.graphId);
 	const [failed, setFailed] = useState(false);
 	const isEvent = routine.section === "events";
+	const processed = routine.eventProcessing?.enabled === true;
 	const boundaryTitle = {
-		inputs: isEvent ? `On ${routine.name}` : "Inputs",
+		inputs: "Inputs",
 		return: "Return",
+		on: `On ${routine.name}`,
+		emit: "Emit",
 	};
 
 	async function editSignature(
@@ -53,7 +56,7 @@ export default function RoutineInspector({
 		if (
 			!current ||
 			store.graphId !== graphId ||
-			store.activeRoutine !== routine.id
+			store.activeRoutine !== (boundary === "on" ? null : routine.id)
 		)
 			return false;
 		const saved = await store.mutate({
@@ -68,10 +71,20 @@ export default function RoutineInspector({
 		list: RoutinePinList,
 		edit: (pins: RoutineParameter[]) => RoutineParameter[],
 	) {
-		return editSignature((current) => ({
-			...current,
-			[list]: edit(current[list]),
-		}));
+		return editSignature((current) => {
+			if (list !== "payload")
+				return { ...current, [list]: edit(current[list]) };
+			const processing = current.eventProcessing;
+			return processing?.enabled
+				? {
+						...current,
+						eventProcessing: {
+							...processing,
+							payload: edit(processing.payload),
+						},
+					}
+				: current;
+		});
 	}
 
 	return (
@@ -96,20 +109,30 @@ export default function RoutineInspector({
 						/>
 					</label>
 				)}
-				{boundary !== "return" && (
+				{(!boundary ||
+					boundary === "inputs" ||
+					(boundary === "on" && !processed)) && (
 					<PinList
 						label="Inputs"
 						pins={routine.parameters}
 						onEdit={(edit) => editPins("parameters", edit)}
 					/>
 				)}
-				{boundary !== "inputs" && !isEvent && (
+				{(!boundary || boundary === "return") && !isEvent && (
 					<PinList
 						label="Outputs"
 						pins={routine.outputs}
 						onEdit={(edit) => editPins("outputs", edit)}
 					/>
 				)}
+				{routine.eventProcessing?.enabled &&
+					(!boundary || boundary === "on" || boundary === "emit") && (
+						<PinList
+							label="Payload"
+							pins={routine.eventProcessing.payload}
+							onEdit={(edit) => editPins("payload", edit)}
+						/>
+					)}
 				{failed && (
 					<Text role="alert" color="red" size="1">
 						Pin names must be unique. Disconnect affected wires before changing
@@ -127,13 +150,15 @@ function PinList({
 	pins,
 	onEdit,
 }: {
-	label: "Inputs" | "Outputs";
+	label: "Inputs" | "Outputs" | "Payload";
 	pins: RoutineParameter[];
 	onEdit: (
 		edit: (pins: RoutineParameter[]) => RoutineParameter[],
 	) => Promise<boolean>;
 }) {
-	const kind = label === "Inputs" ? "input" : "output";
+	const kind = { Inputs: "input", Outputs: "output", Payload: "payload" }[
+		label
+	];
 
 	function add() {
 		void onEdit((current) => {

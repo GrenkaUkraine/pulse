@@ -13,7 +13,11 @@ import {
 	useCatalogStore,
 } from "../node-catalog/catalog.store";
 import { findNodePin } from "./connection-preview";
-import { selectGraphScope, useGraphStore } from "./graph.store";
+import {
+	routinePaletteDefinitions,
+	selectGraphScope,
+	useGraphStore,
+} from "./graph.store";
 import {
 	hasGraphClipboard,
 	pasteGraphSelection,
@@ -47,6 +51,11 @@ export default function NodeCreationMenu({
 	const scope = useGraphStore(selectGraphScope);
 	const definitions = useCatalogStore((state) => state.definitions);
 	const graphDefinitions = useGraphStore((state) => state.nodeDefinitions);
+	const graphNodes = useGraphStore((state) => state.nodes);
+	const routineDefinitions = routinePaletteDefinitions({
+		nodeDefinitions: graphDefinitions,
+		nodes: graphNodes,
+	});
 	const variables = useGraphStore((state) => state.variables);
 	const recentNodeIds = useCatalogStore((state) => state.recentNodeIds);
 	const origin = useGraphStore((state) =>
@@ -73,10 +82,9 @@ export default function NodeCreationMenu({
 	}, [onClose]);
 	const search = query.toLowerCase().trim();
 	const matches = searchNodeChoices(
-		[
-			...definitions,
-			...graphDefinitions.filter((node) => node.id.startsWith("routine.call.")),
-		].filter((node) => isNodeAvailable(node.kind, scope)),
+		[...definitions, ...routineDefinitions].filter((node) =>
+			isNodeAvailable(node.kind, scope),
+		),
 		graphDefinitions,
 		variables,
 		search,

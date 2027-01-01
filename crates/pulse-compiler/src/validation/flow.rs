@@ -100,7 +100,9 @@ pub(super) fn validate_data_order(
                 let source = graph.get_node(edge.from_node()).unwrap();
                 let requires_execution = source.ports().any(|port| {
                     port.kind() == &PortKind::Execution && port.direction() == &PortDirection::Input
-                });
+                }) || (graph
+                    .routine_for_event_entry(source.node_type())
+                    .is_some());
                 if requires_execution {
                     if !available.contains(&source.id()) {
                         errors.push(Error::ValueBeforeExecution {

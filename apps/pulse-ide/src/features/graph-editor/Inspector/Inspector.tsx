@@ -8,6 +8,7 @@ import RoutineInspector from "./RoutineInspector";
 
 export default function Inspector() {
 	const routine = useGraphStore(selectActiveRoutine);
+	const routines = useGraphStore((state) => state.routines);
 	const nodes = useGraphStore((state) => state.nodes);
 	const variable = useGraphStore((state) =>
 		state.variables.find(
@@ -25,9 +26,25 @@ export default function Inspector() {
 		);
 	if (selected.length === 1) {
 		const node = selected[0];
-		if (routine && node.data.typeId === `routine.inputs.${routine.id}`)
+		const inputOwner = routines.find(
+			(item) => node.data.typeId === `routine.inputs.${item.id}`,
+		);
+		const event = routines.find(
+			(item) => node.data.typeId === `routine.on.${item.id}`,
+		);
+		if (event)
+			return <RoutineInspector key={node.id} routine={event} boundary="on" />;
+		if (routine && node.data.typeId === `routine.emit.${routine.id}`)
 			return (
-				<RoutineInspector key={node.id} routine={routine} boundary="inputs" />
+				<RoutineInspector key={node.id} routine={routine} boundary="emit" />
+			);
+		if (inputOwner)
+			return (
+				<RoutineInspector
+					key={node.id}
+					routine={inputOwner}
+					boundary="inputs"
+				/>
 			);
 		if (routine && node.data.typeId === `routine.return.${routine.id}`)
 			return (

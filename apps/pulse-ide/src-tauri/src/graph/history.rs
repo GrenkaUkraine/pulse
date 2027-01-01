@@ -78,10 +78,11 @@ impl EditorState {
     }
 
     fn clear_missing_active_routine(&mut self) {
-        if self
-            .active_routine
-            .is_some_and(|id| self.graph.routine(id).is_none())
-        {
+        if self.active_routine.is_some_and(|id| {
+            self.graph
+                .routine(id)
+                .is_none_or(|r| r.signature.is_event() && !r.signature.processes_event())
+        }) {
             self.active_routine = None;
         }
     }

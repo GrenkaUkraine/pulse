@@ -13,6 +13,8 @@ pub enum RoutinePortNode {
     Call,
     Inputs,
     Return,
+    On,
+    Emit,
 }
 
 impl RoutinePortNode {
@@ -21,6 +23,8 @@ impl RoutinePortNode {
             Self::Call => "call",
             Self::Inputs => "inputs",
             Self::Return => "return",
+            Self::On => "on",
+            Self::Emit => "emit",
         };
         format!("routine.{kind}.{id}")
     }
@@ -31,13 +35,15 @@ impl RoutinePortNode {
             "call" => Self::Call,
             "inputs" => Self::Inputs,
             "return" => Self::Return,
+            "on" => Self::On,
+            "emit" => Self::Emit,
             _ => return None,
         };
         Some((kind, Uuid::parse_str(id).ok()?))
     }
 
     pub fn is_boundary(type_id: &str) -> bool {
-        Self::parse(type_id).is_some_and(|(kind, _)| kind != Self::Call)
+        Self::parse(type_id).is_some_and(|(kind, _)| matches!(kind, Self::Inputs | Self::Return))
     }
 }
 
@@ -51,6 +57,13 @@ pub struct RoutineParameter {
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EventProcessing {
+    pub enabled: bool,
+    pub payload: Vec<RoutineParameter>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RoutineSignature {
     pub id: Uuid,
     pub name: String,
@@ -60,6 +73,8 @@ pub struct RoutineSignature {
     pub outputs: Vec<RoutineParameter>,
     #[serde(default)]
     pub execution: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_processing: Option<EventProcessing>,
 }
 
 impl RoutineSignature {
@@ -71,8 +86,24 @@ impl RoutineSignature {
         self.is_event() || self.execution || !self.outputs.is_empty()
     }
 
+    pub fn processes_event(&self) -> bool {
+        self.event_processing
+            .as_ref()
+            .is_some_and(|processing| processing.enabled)
+    }
+
+    pub fn event_payload(&self) -> &[RoutineParameter] {
+        match &self.event_processing {
+            Some(processing) if processing.enabled => &processing.payload,
+            _ => &self.parameters,
+        }
+    }
+
     pub fn boundary_roles(&self) -> impl Iterator<Item = RoutinePortNode> {
-        std::iter::once(RoutinePortNode::Inputs)
+        let needs_inputs = !self.is_event() || self.event_processing.is_some();
+        needs_inputs
+            .then_some(RoutinePortNode::Inputs)
+            .into_iter()
             .chain((!self.is_event()).then_some(RoutinePortNode::Return))
     }
 }
@@ -89,6 +120,7 @@ pub struct Routine {
 pub struct RoutineUsage {
     pub call_nodes: usize,
     pub wires: usize,
+    pub handler_nodes: usize,
 }
 
 impl Graph {
@@ -100,6 +132,15 @@ impl Graph {
         self.routines
             .iter()
             .find(|routine| routine.signature.id == id)
+    }
+
+    pub fn routine_for_event_entry(&self, type_id: &str) -> Option<&Routine> {
+        let (role, id) = RoutinePortNode::parse(type_id)?;
+        if role != RoutinePortNode::On {
+            return None;
+        }
+        self.routine(id)
+            .filter(|routine| routine.signature.is_event())
     }
 
     pub fn routine_mut(&mut self, id: Uuid) -> Option<&mut Routine> {
@@ -126,6 +167,11 @@ impl Graph {
             }
             ("Event", "Events")
         } else {
+            if signature.event_processing.is_some() {
+                return Err(Error::InvalidRoutine(
+                    "Only events can have an event processor".to_owned(),
+                ));
+            }
             ("Function", "Functions")
         };
         if signature.name.is_empty() {
@@ -169,14 +215,30 @@ impl Graph {
                 }
             }
         }
+        if let Some(processing) = &mut signature.event_processing {
+            let mut names = HashSet::new();
+            let mut payload_ids = HashSet::new();
+            for pin in &mut processing.payload {
+                pin.name = pin.name.trim().to_owned();
+                if pin.name.is_empty()
+                    || !names.insert(pin.name.clone())
+                    || !payload_ids.insert(pin.id)
+                {
+                    return Err(Error::InvalidRoutine(
+                        "Payload names and pin IDs must be nonempty and unique".to_owned(),
+                    ));
+                }
+            }
+        }
         Ok(())
     }
 
     pub fn routine_usage(&self, id: Uuid) -> Result<RoutineUsage, Error> {
-        if self.routine(id).is_none() {
-            return Err(Error::InvalidRoutine("Routine does not exist".to_owned()));
-        }
+        let routine = self
+            .routine(id)
+            .ok_or_else(|| Error::InvalidRoutine("Routine does not exist".to_owned()))?;
         let type_id = RoutinePortNode::Call.type_id(id);
+        let handler_type = RoutinePortNode::On.type_id(id);
         let graphs = std::iter::once(self).chain(
             self.routines
                 .iter()
@@ -185,9 +247,14 @@ impl Graph {
         );
         let mut usage = RoutineUsage::default();
         for graph in graphs {
-            let calls: HashSet<_> = graph.call_nodes(&type_id).collect();
+            let mut calls: HashSet<_> = graph.nodes_of_type(&type_id).collect();
+            usage.call_nodes += calls.len();
+            if routine.signature.is_event() && graph.id() == self.id() {
+                let handlers: Vec<_> = graph.nodes_of_type(&handler_type).collect();
+                usage.handler_nodes += handlers.len();
+                calls.extend(handlers);
+            }
             if !calls.is_empty() {
-                usage.call_nodes += calls.len();
                 usage.wires += graph
                     .connections()
                     .filter(|edge| {
@@ -205,23 +272,26 @@ impl Graph {
                 "Routine usage changed. Review the updated counts before deleting".to_owned(),
             ));
         }
+        if expected.handler_nodes > 0 {
+            self.remove_nodes_of_type(&RoutinePortNode::On.type_id(id));
+        }
         self.routines.retain(|routine| routine.signature.id != id);
         let type_id = RoutinePortNode::Call.type_id(id);
-        self.remove_call_nodes(&type_id);
+        self.remove_nodes_of_type(&type_id);
         for routine in &mut self.routines {
-            routine.graph.remove_call_nodes(&type_id);
+            routine.graph.remove_nodes_of_type(&type_id);
         }
         Ok(())
     }
 
-    fn call_nodes<'a>(&'a self, type_id: &'a str) -> impl Iterator<Item = Uuid> + 'a {
+    fn nodes_of_type<'a>(&'a self, type_id: &'a str) -> impl Iterator<Item = Uuid> + 'a {
         self.nodes()
             .filter(move |node| node.node_type() == type_id)
             .map(crate::node::Node::id)
     }
 
-    fn remove_call_nodes(&mut self, type_id: &str) {
-        let ids: Vec<_> = self.call_nodes(type_id).collect();
+    fn remove_nodes_of_type(&mut self, type_id: &str) {
+        let ids: Vec<_> = self.nodes_of_type(type_id).collect();
         for id in ids {
             self.remove_node(id);
         }
@@ -268,6 +338,14 @@ impl Graph {
         self.validate_routine_signature(&mut routine.signature)?;
         if routine.graph.id() != routine.signature.id || !routine.graph.routines().is_empty() {
             return Err(Error::InvalidRoutine("Invalid routine graph".to_owned()));
+        }
+        if routine.signature.is_event()
+            && routine.signature.event_processing.is_none()
+            && (routine.graph.count_nodes() > 0 || !routine.graph.comments().is_empty())
+        {
+            return Err(Error::InvalidRoutine(
+                "Event handlers belong to Main Graph".to_owned(),
+            ));
         }
         routine
             .graph

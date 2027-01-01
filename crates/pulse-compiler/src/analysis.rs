@@ -61,6 +61,7 @@ pub(crate) struct NodeModels<'a> {
     definitions: HashMap<&'a str, Option<NodeDefinition>>,
     pub lowered: BTreeMap<Uuid, LoweredNode>,
     failures: Vec<(Uuid, NodeKind, String)>,
+    missing_event_handlers: std::collections::HashSet<Uuid>,
 }
 
 impl<'a> NodeModels<'a> {
@@ -68,17 +69,37 @@ impl<'a> NodeModels<'a> {
         let mut definitions = HashMap::new();
         let mut lowered = BTreeMap::new();
         let mut failures = Vec::new();
+        let handlers: std::collections::HashSet<_> = project
+            .nodes()
+            .filter_map(|node| {
+                let (role, id) = RoutinePortNode::parse(node.node_type())?;
+                (role == RoutinePortNode::On).then_some(id)
+            })
+            .collect();
+        let missing_event_handlers = project
+            .routines()
+            .iter()
+            .filter(|routine| {
+                routine.signature.is_event() && !handlers.contains(&routine.signature.id)
+            })
+            .map(|routine| routine.signature.id)
+            .collect();
         let mut nodes: Vec<_> = graph.nodes().collect();
         nodes.sort_by_key(|node| node.id());
         for node in nodes {
             let routine = RoutinePortNode::parse(node.node_type()).and_then(|(role, id)| {
                 let routine = project.routine(id)?;
                 ((role == RoutinePortNode::Call && routine.signature.is_callable())
+                    || (routine.signature.is_event()
+                        && role == RoutinePortNode::On
+                        && graph.id() == project.id())
                     || (id == graph.id()
-                        && routine
+                        && (routine
                             .signature
                             .boundary_roles()
-                            .any(|boundary| boundary == role)))
+                            .any(|boundary| boundary == role)
+                            || (role == RoutinePortNode::Emit
+                                && routine.signature.event_processing.is_some()))))
                 .then_some((role, routine))
             });
             let definition = definitions.entry(node.node_type()).or_insert_with(|| {
@@ -111,7 +132,15 @@ impl<'a> NodeModels<'a> {
             definitions,
             lowered,
             failures,
+            missing_event_handlers,
         }
+    }
+
+    pub fn needs_event_handler(&self, type_id: &str) -> bool {
+        RoutinePortNode::parse(type_id).is_some_and(|(role, id)| {
+            matches!(role, RoutinePortNode::Call | RoutinePortNode::Emit)
+                && self.missing_event_handlers.contains(&id)
+        })
     }
 
     pub fn definition(&self, node_type: &str) -> Option<&NodeDefinition> {

@@ -28,6 +28,14 @@ pub fn symbol(signature: &RoutineSignature) -> String {
     format!("pulse_{kind}_{}", signature.id.simple())
 }
 
+pub fn handler_symbol(signature: &RoutineSignature) -> String {
+    if signature.processes_event() {
+        format!("{}_handler", symbol(signature))
+    } else {
+        symbol(signature)
+    }
+}
+
 pub fn result_type(signature: &RoutineSignature) -> String {
     format!("{}_result", symbol(signature))
 }
@@ -97,16 +105,30 @@ pub fn definition(signature: &RoutineSignature, role: RoutinePortNode) -> NodeDe
     let event = signature.is_event();
     let mut ports = Vec::new();
     if event || signature.execution {
-        if role != RoutinePortNode::Inputs {
+        if matches!(
+            role,
+            RoutinePortNode::Call | RoutinePortNode::Return | RoutinePortNode::Emit
+        ) {
             ports.push(execution_port("exec_in", PortDirection::Input));
         }
-        if role != RoutinePortNode::Return {
+        if matches!(
+            role,
+            RoutinePortNode::Call | RoutinePortNode::Inputs | RoutinePortNode::On
+        ) {
             ports.push(execution_port("exec_out", PortDirection::Output));
         }
     }
     if role != RoutinePortNode::Return {
-        for parameter in &signature.parameters {
-            let input = role == RoutinePortNode::Call;
+        let parameters = match role {
+            RoutinePortNode::On => signature.event_payload(),
+            RoutinePortNode::Emit => signature
+                .event_processing
+                .as_ref()
+                .map_or(&[][..], |processing| processing.payload.as_slice()),
+            _ => signature.parameters.as_slice(),
+        };
+        for parameter in parameters {
+            let input = matches!(role, RoutinePortNode::Call | RoutinePortNode::Emit);
             ports.push(data_port(
                 parameter.id.to_string(),
                 parameter.name.clone(),
@@ -143,7 +165,8 @@ pub fn definition(signature: &RoutineSignature, role: RoutinePortNode) -> NodeDe
         },
         display_name: match role {
             RoutinePortNode::Call if event => format!("Trigger {}", signature.name),
-            RoutinePortNode::Inputs if event => format!("On {}", signature.name),
+            RoutinePortNode::On => format!("On {}", signature.name),
+            RoutinePortNode::Emit => "Emit".to_owned(),
             RoutinePortNode::Call => signature.name.clone(),
             RoutinePortNode::Inputs => "Inputs".to_owned(),
             RoutinePortNode::Return => "Return".to_owned(),
@@ -156,7 +179,8 @@ pub fn definition(signature: &RoutineSignature, role: RoutinePortNode) -> NodeDe
         .to_owned(),
         kind: match role {
             RoutinePortNode::Call if event || signature.execution => NodeKind::Action,
-            RoutinePortNode::Inputs if event => NodeKind::Event,
+            RoutinePortNode::On => NodeKind::Event,
+            RoutinePortNode::Emit => NodeKind::Action,
             _ => NodeKind::Value,
         },
         icon: if event { "bolt" } else { "variable" }.to_owned(),
@@ -217,6 +241,27 @@ pub fn lower(signature: &RoutineSignature, role: RoutinePortNode) -> LoweredNode
                 setup: Vec::new(),
             }
         }
+        RoutinePortNode::On => LoweredNode::Entry {
+            target: EntryTarget::Event,
+            next: "exec_out".to_owned(),
+        },
+        RoutinePortNode::Emit => LoweredNode::Emit {
+            call: Expression::Call {
+                function: Function {
+                    symbol: handler_symbol(signature),
+                    parameters: Vec::new(),
+                    returns: Type::Void,
+                    effects: Effects::Io,
+                    module: String::new(),
+                },
+                arguments: signature
+                    .event_processing
+                    .iter()
+                    .flat_map(|p| &p.payload)
+                    .map(|pin| Expression::input(pin.id.to_string(), cpp_type(pin.data_type)))
+                    .collect(),
+            },
+        },
         RoutinePortNode::Inputs if signature.is_event() || signature.execution => {
             LoweredNode::Entry {
                 target: if signature.is_event() {
@@ -250,6 +295,8 @@ pub fn resolve(signatures: &[RoutineSignature], type_id: &str) -> Option<NodeDef
             .find(|signature| {
                 signature.id == id
                     && ((role == RoutinePortNode::Call && signature.is_callable())
+                        || (signature.is_event() && role == RoutinePortNode::On)
+                        || (signature.event_processing.is_some() && role == RoutinePortNode::Emit)
                         || signature.boundary_roles().any(|boundary| role == boundary))
             })
             .map(|signature| definition(signature, role))

@@ -40,7 +40,9 @@ fn structured_chain(context: &Context<'_>, plan: &StructuredFlow) -> Result<Stri
             Step::Instruction(block, index, indent) => match &plan.blocks[block][index] {
                 Instruction::Node(id) => match &context.lowered[id] {
                     LoweredNode::Entry { .. } => {}
-                    LoweredNode::Statement { .. } | LoweredNode::Return { .. } => {
+                    LoweredNode::Statement { .. }
+                    | LoweredNode::Return { .. }
+                    | LoweredNode::Emit { .. } => {
                         for statement in context.statement(*id)?.lines() {
                             line(&mut source, indent, statement);
                         }
@@ -100,7 +102,7 @@ fn merged_chain(context: &Context<'_>, flow: &ControlFlow) -> Result<String, Err
                 }
                 jump(&mut source, 2, context.next(*id, next), &labels);
             }
-            LoweredNode::Return { .. } => {
+            LoweredNode::Return { .. } | LoweredNode::Emit { .. } => {
                 for statement in context.statement(*id)?.lines() {
                     line(&mut source, 2, statement);
                 }
