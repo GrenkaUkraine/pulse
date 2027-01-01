@@ -73,12 +73,12 @@ export interface NodeDefinition {
 
 export function isNodeAvailable(
 	kind: NodeKind,
-	scope: "main" | "function" | "event",
+	scope: "main" | "function" | "execution",
 ) {
 	switch (scope) {
 		case "function":
 			return kind === "value" || kind === "logic";
-		case "event":
+		case "execution":
 			return kind !== "event";
 		case "main":
 			return true;

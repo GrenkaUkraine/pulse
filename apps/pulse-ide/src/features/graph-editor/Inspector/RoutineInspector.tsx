@@ -4,7 +4,7 @@ import {
 	PlusIcon,
 	XMarkIcon,
 } from "@heroicons/react/24/outline";
-import { ScrollArea, Select, Text, TextField } from "@radix-ui/themes";
+import { ScrollArea, Select, Switch, Text, TextField } from "@radix-ui/themes";
 import { useState } from "react";
 import PanelContainer from "../../../shared/ui/PanelContainer";
 import { ToolbarButton } from "../../../shared/ui/ToolbarButton";
@@ -41,9 +41,8 @@ export default function RoutineInspector({
 		return: "Return",
 	};
 
-	async function editPins(
-		list: RoutinePinList,
-		edit: (pins: RoutineParameter[]) => RoutineParameter[],
+	async function editSignature(
+		edit: (current: RoutineSignature) => RoutineSignature,
 	) {
 		setFailed(false);
 		do {
@@ -59,10 +58,20 @@ export default function RoutineInspector({
 			return false;
 		const saved = await store.mutate({
 			type: "updateRoutine",
-			signature: { ...current, [list]: edit(current[list]) },
+			signature: edit(current),
 		});
 		setFailed(!saved);
 		return saved;
+	}
+
+	function editPins(
+		list: RoutinePinList,
+		edit: (pins: RoutineParameter[]) => RoutineParameter[],
+	) {
+		return editSignature((current) => ({
+			...current,
+			[list]: edit(current[list]),
+		}));
 	}
 
 	return (
@@ -71,6 +80,22 @@ export default function RoutineInspector({
 			className="min-h-0"
 		>
 			<ScrollArea type="auto" scrollbars="vertical" className="min-h-0 flex-1">
+				{!boundary && !isEvent && (
+					<label
+						htmlFor="routine-execution"
+						className="flex items-center justify-between gap-ui-2 py-ui-2 text-xs"
+					>
+						Execution ports
+						<Switch
+							id="routine-execution"
+							size="1"
+							checked={routine.execution}
+							onCheckedChange={(execution) =>
+								void editSignature((current) => ({ ...current, execution }))
+							}
+						/>
+					</label>
+				)}
 				{boundary !== "return" && (
 					<PinList
 						label="Inputs"
@@ -88,8 +113,8 @@ export default function RoutineInspector({
 				{failed && (
 					<Text role="alert" color="red" size="1">
 						Pin names must be unique. Disconnect affected wires before changing
-						a pin type or removing a pin. Removing all outputs also requires
-						removing the call nodes.
+						a pin type or removing a pin. Disconnect execution wires before
+						turning off execution ports.
 					</Text>
 				)}
 			</ScrollArea>

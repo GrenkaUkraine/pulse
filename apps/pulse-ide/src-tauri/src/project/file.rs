@@ -77,6 +77,7 @@ impl SavedSignature {
                     parameters: saved.parameters,
                     section: saved.section,
                     outputs: outputs.into_iter().collect(),
+                    execution: false,
                 }
             }
         }
@@ -189,10 +190,8 @@ impl ProjectFile {
             let mut body = Graph::with_board(&signature.name, &self.board_id)
                 .map_err(|error| error.to_string())?
                 .with_id(body_file.id);
-            if section == ProjectFolderSection::Events {
-                body.inherit_event_context(graph.project(), graph.variables())
-                    .map_err(|error| error.to_string())?;
-            }
+            body.inherit_project_context(graph.project(), graph.variables())
+                .map_err(|error| error.to_string())?;
             body_file.populate(&mut body, &signatures, &old_result_ports)?;
             graph
                 .add_routine(Routine {

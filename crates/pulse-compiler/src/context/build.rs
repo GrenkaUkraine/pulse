@@ -95,10 +95,49 @@ impl<'a> Context<'a> {
         let mut declarations = Vec::new();
         let mut setup_declarations = Vec::new();
         let mut loop_declarations = Vec::new();
+        let mut allocate = |id: &Uuid, name: &str, ty: &str, persistent: bool| {
+            if persistent {
+                declarations.push(format!("static {ty} {name};"));
+            } else {
+                let declaration = format!("{ty} {name};");
+                if setup_flow.as_ref().is_some_and(|flow| flow.contains(id)) {
+                    setup_declarations.push(declaration.clone());
+                }
+                if loop_flow.as_ref().is_some_and(|flow| flow.contains(id)) {
+                    loop_declarations.push(declaration);
+                }
+            }
+        };
         let mut value_index = 0;
         for (id, model) in &lowered {
             if let LoweredNode::Statement { body, .. } = model {
                 for statement in body {
+                    if let Statement::CaptureRoutine {
+                        result_type,
+                        fields,
+                        ..
+                    } = statement
+                    {
+                        let name = format!("pulse_result_{}", id.simple());
+                        allocate(
+                            id,
+                            &name,
+                            result_type,
+                            fields
+                                .iter()
+                                .any(|(port, _)| persistent.contains(&(*id, port.clone()))),
+                        );
+                        for (port, member) in fields {
+                            expressions.insert(
+                                (*id, port.clone()),
+                                Expression {
+                                    code: format!("{name}.{member}"),
+                                    value: None,
+                                    calls: BTreeSet::new(),
+                                },
+                            );
+                        }
+                    }
                     if let Statement::Capture { output, expression } = statement {
                         let name = format!("pulse_value_{value_index}");
                         value_index += 1;
@@ -109,17 +148,12 @@ impl<'a> Context<'a> {
                                 message: "Captured outputs must have scalar types".to_owned(),
                             });
                         }
-                        if persistent.contains(&(*id, output.clone())) {
-                            declarations.push(format!("static {} {name};", data_type.cpp()));
-                        } else {
-                            let declaration = format!("{} {name};", data_type.cpp());
-                            if setup_flow.as_ref().is_some_and(|flow| flow.contains(id)) {
-                                setup_declarations.push(declaration.clone());
-                            }
-                            if loop_flow.as_ref().is_some_and(|flow| flow.contains(id)) {
-                                loop_declarations.push(declaration);
-                            }
-                        }
+                        allocate(
+                            id,
+                            &name,
+                            data_type.cpp(),
+                            persistent.contains(&(*id, output.clone())),
+                        );
                         expressions.insert(
                             (*id, output.clone()),
                             Expression {

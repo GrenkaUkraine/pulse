@@ -61,7 +61,7 @@ pub(crate) fn analyze_event<'a>(
     analyze_execution(&routine.graph, project, registry, EntryTarget::Event, None)
 }
 
-fn analyze_execution<'a>(
+pub(crate) fn analyze_execution<'a>(
     graph: &'a Graph,
     project: &Graph,
     registry: &Registry,

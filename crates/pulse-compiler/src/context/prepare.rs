@@ -71,6 +71,26 @@ impl Context<'_> {
         }
         match model {
             LoweredNode::Boundary | LoweredNode::Entry { .. } => {}
+            LoweredNode::Return { values } => {
+                let mut calls = BTreeSet::new();
+                let mut results = Vec::new();
+                for value in values {
+                    let (rendered, dependencies) = self.render_expression(id, &value)?;
+                    self.helpers.extend(rendered.helpers);
+                    calls.extend(dependencies);
+                    results.push(rendered.code);
+                }
+                let mut code = self.call_declarations(&calls);
+                if !code.is_empty() {
+                    code.push('\n');
+                }
+                if results.is_empty() {
+                    code.push_str("return;");
+                } else {
+                    code.push_str(&format!("return {{{}}};", results.join(", ")));
+                }
+                self.statements.insert(id, code);
+            }
             LoweredNode::Expression { output, expression } => {
                 let (rendered, calls) = self.render_expression(id, &expression)?;
                 self.helpers.extend(rendered.helpers);

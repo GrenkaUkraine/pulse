@@ -3,6 +3,7 @@ use crate::{
     Registry, analysis::Analysis, context::Context, diagnostics::Diagnostic, error::Error,
     validation,
 };
+use pulse_codegen::model::EntryTarget;
 use pulse_core::graph::{Graph, Routine, RoutinePortNode};
 use pulse_nodes::routines::{cpp_type, result_fields, result_type, symbol};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -65,7 +66,7 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
             context.set_parameter(inputs, parameter.id.to_string(), name);
         }
         let event = signature.is_event();
-        let result_name = if event {
+        let result_name = if signature.outputs.is_empty() {
             "void".to_owned()
         } else {
             result_type(signature)
@@ -75,7 +76,7 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
             symbol(signature),
             arguments.join(", ")
         );
-        if event {
+        if event || signature.execution {
             context.variable_names = crate::symbols::variable_names(project.variables());
         }
         if let Err(error) = context.prepare() {
@@ -109,21 +110,29 @@ pub(crate) fn render(project: &Graph, registry: &Registry) -> Result<Routines, V
             output.event_declarations.extend(context.declarations);
             output.event_setup.extend(context.setup);
         } else {
-            output
-                .function_header
-                .push_str(&format!("struct {result_name} {{\n"));
-            for (pin, field) in signature.outputs.iter().zip(result_fields(signature)) {
+            if !signature.outputs.is_empty() {
                 output
                     .function_header
-                    .push_str(&format!("    {} {field};\n", cpp_type(pin.data_type).cpp()));
+                    .push_str(&format!("struct {result_name} {{\n"));
+                for (pin, field) in signature.outputs.iter().zip(result_fields(signature)) {
+                    output
+                        .function_header
+                        .push_str(&format!("    {} {field};\n", cpp_type(pin.data_type).cpp()));
+                }
+                output.function_header.push_str("};\n\n");
             }
             output
                 .function_header
-                .push_str(&format!("}};\n\n{prototype};\n\n"));
-            output
-                .function_source
-                .push_str(&format!("{prototype} {{\n{body}}}\n\n"));
-            function_declarations.extend(context.declarations);
+                .push_str(&format!("{prototype};\n\n"));
+            let definition = format!("{prototype} {{\n{body}}}\n\n");
+            if signature.execution {
+                output.event_source.push_str(&definition);
+                output.event_declarations.extend(context.declarations);
+                output.event_setup.extend(context.setup);
+            } else {
+                output.function_source.push_str(&definition);
+                function_declarations.extend(context.declarations);
+            }
         }
         output.modules.extend(context.used_modules);
     }
@@ -213,6 +222,28 @@ fn analyze<'a>(
     let (Some(inputs), Some(result)) = (inputs, boundary(RoutinePortNode::Return)) else {
         return Err(invalid("must have one Inputs and one Return node"));
     };
+    if signature.execution {
+        let analysis = validation::analyze_execution(
+            &routine.graph,
+            project,
+            registry,
+            EntryTarget::Function,
+            None,
+        )?;
+        if !signature.outputs.is_empty()
+            && !analysis
+                .setup_flow
+                .as_ref()
+                .is_some_and(|flow| flow.completed.contains(&result))
+        {
+            return Err(vec![Error::InvalidCodegen {
+                node_id: result,
+                message: "Every execution path in a function with outputs must reach Return"
+                    .to_owned(),
+            }]);
+        }
+        return Ok((analysis, inputs, None));
+    }
     let analysis = validation::analyze_function(routine, project, registry, result)?;
     Ok((analysis, inputs, Some(result)))
 }

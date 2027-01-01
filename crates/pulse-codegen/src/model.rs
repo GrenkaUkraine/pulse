@@ -7,6 +7,7 @@ pub enum EntryTarget {
     Setup,
     Loop,
     Event,
+    Function,
 }
 
 #[derive(Clone, Debug)]
@@ -15,6 +16,11 @@ pub enum Statement {
     Capture {
         output: String,
         expression: Expression,
+    },
+    CaptureRoutine {
+        expression: Expression,
+        result_type: String,
+        fields: Vec<(String, String)>,
     },
     SetVariable {
         data_type: Type,
@@ -26,6 +32,7 @@ impl Statement {
         match self {
             Self::Evaluate(expression)
             | Self::Capture { expression, .. }
+            | Self::CaptureRoutine { expression, .. }
             | Self::SetVariable { expression, .. } => expression,
         }
     }
@@ -33,6 +40,9 @@ impl Statement {
 #[derive(Clone, Debug)]
 pub enum LoweredNode {
     Boundary,
+    Return {
+        values: Vec<Expression>,
+    },
     Entry {
         target: EntryTarget,
         next: String,
@@ -68,7 +78,10 @@ impl LoweredNode {
                 when_false,
                 ..
             } => vec![when_true, when_false],
-            Self::Boundary | Self::Expression { .. } | Self::RoutineCall { .. } => Vec::new(),
+            Self::Boundary
+            | Self::Return { .. }
+            | Self::Expression { .. }
+            | Self::RoutineCall { .. } => Vec::new(),
         }
     }
     pub fn expressions(&self) -> Vec<&Expression> {
@@ -79,6 +92,7 @@ impl LoweredNode {
                 condition: expression,
                 ..
             } => vec![expression],
+            Self::Return { values } => values.iter().collect(),
             Self::RoutineCall { arguments, .. } => arguments.iter().collect(),
             Self::Statement { body, setup, .. } => body
                 .iter()

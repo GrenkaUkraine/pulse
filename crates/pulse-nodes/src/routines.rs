@@ -96,11 +96,13 @@ fn execution_port(id: &str, direction: PortDirection) -> PortDefinition {
 pub fn definition(signature: &RoutineSignature, role: RoutinePortNode) -> NodeDefinition {
     let event = signature.is_event();
     let mut ports = Vec::new();
-    if event {
-        if role == RoutinePortNode::Call {
+    if event || signature.execution {
+        if role != RoutinePortNode::Inputs {
             ports.push(execution_port("exec_in", PortDirection::Input));
         }
-        ports.push(execution_port("exec_out", PortDirection::Output));
+        if role != RoutinePortNode::Return {
+            ports.push(execution_port("exec_out", PortDirection::Output));
+        }
     }
     if role != RoutinePortNode::Return {
         for parameter in &signature.parameters {
@@ -153,7 +155,7 @@ pub fn definition(signature: &RoutineSignature, role: RoutinePortNode) -> NodeDe
         }
         .to_owned(),
         kind: match role {
-            RoutinePortNode::Call if event => NodeKind::Action,
+            RoutinePortNode::Call if event || signature.execution => NodeKind::Action,
             RoutinePortNode::Inputs if event => NodeKind::Event,
             _ => NodeKind::Value,
         },
@@ -179,7 +181,7 @@ pub fn lower(signature: &RoutineSignature, role: RoutinePortNode) -> LoweredNode
             })
             .collect()
     };
-    let call_event = || Expression::Call {
+    let call = || Expression::Call {
         function: Function {
             symbol: symbol(signature),
             parameters: Vec::new(),
@@ -189,26 +191,53 @@ pub fn lower(signature: &RoutineSignature, role: RoutinePortNode) -> LoweredNode
         },
         arguments: arguments(),
     };
+    let fields = || {
+        signature
+            .outputs
+            .iter()
+            .map(|output| output.id.to_string())
+            .zip(result_fields(signature))
+            .collect()
+    };
     match role {
-        RoutinePortNode::Call if signature.is_event() => LoweredNode::Statement {
-            entry: "exec_in".to_owned(),
-            next: "exec_out".to_owned(),
-            body: vec![Statement::Evaluate(call_event())],
-            setup: Vec::new(),
-        },
-        RoutinePortNode::Inputs if signature.is_event() => LoweredNode::Entry {
-            target: EntryTarget::Event,
-            next: "exec_out".to_owned(),
+        RoutinePortNode::Call if signature.is_event() || signature.execution => {
+            let statement = if signature.outputs.is_empty() {
+                Statement::Evaluate(call())
+            } else {
+                Statement::CaptureRoutine {
+                    expression: call(),
+                    result_type: result_type(signature),
+                    fields: fields(),
+                }
+            };
+            LoweredNode::Statement {
+                entry: "exec_in".to_owned(),
+                next: "exec_out".to_owned(),
+                body: vec![statement],
+                setup: Vec::new(),
+            }
+        }
+        RoutinePortNode::Inputs if signature.is_event() || signature.execution => {
+            LoweredNode::Entry {
+                target: if signature.is_event() {
+                    EntryTarget::Event
+                } else {
+                    EntryTarget::Function
+                },
+                next: "exec_out".to_owned(),
+            }
+        }
+        RoutinePortNode::Return if signature.execution => LoweredNode::Return {
+            values: signature
+                .outputs
+                .iter()
+                .map(|output| Expression::input(output.id.to_string(), cpp_type(output.data_type)))
+                .collect(),
         },
         RoutinePortNode::Call => LoweredNode::RoutineCall {
             symbol: symbol(signature),
             arguments: arguments(),
-            fields: signature
-                .outputs
-                .iter()
-                .map(|output| output.id.to_string())
-                .zip(result_fields(signature))
-                .collect(),
+            fields: fields(),
         },
         RoutinePortNode::Inputs | RoutinePortNode::Return => LoweredNode::Boundary,
     }

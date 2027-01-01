@@ -41,7 +41,7 @@ impl EditorState {
                 let result = apply_edit(target, action, &signatures).and_then(|()| {
                     if project_edit {
                         self.graph
-                            .sync_event_context()
+                            .sync_routine_context()
                             .map_err(|error| error.to_string())?;
                     }
                     Ok(())

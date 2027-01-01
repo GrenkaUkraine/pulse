@@ -103,8 +103,8 @@ pub fn generate_project_with_registry(
     if !routines.event_prototypes.is_empty() {
         source.push_str(&routines.event_prototypes);
         source.push('\n');
-        source.push_str(&routines.event_source);
     }
+    source.push_str(&routines.event_source);
     source.push_str("void setup() {\n");
     local_declarations(&mut source, &context.setup_declarations);
     for pin in &board.pins {

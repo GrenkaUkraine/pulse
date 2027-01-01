@@ -31,6 +31,7 @@ pub(super) fn find_entry(
                 EntryTarget::Setup => "setup",
                 EntryTarget::Loop => "loop",
                 EntryTarget::Event => "event",
+                EntryTarget::Function => "function",
             }
             .to_owned(),
             node_ids: ids,

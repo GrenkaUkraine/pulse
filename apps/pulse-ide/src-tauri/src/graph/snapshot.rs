@@ -62,7 +62,7 @@ impl From<&EditorState> for GraphSnapshot {
             snapshot.nodes = NodeInstance::from_graph(&routine.graph);
             snapshot.edges = GraphConnection::from_graph(&routine.graph);
             snapshot.comments = routine.graph.comments().to_vec();
-            if !routine.signature.is_event() {
+            if !routine.signature.is_event() && !routine.signature.execution {
                 snapshot.variables.clear();
                 snapshot.variable_node_definitions.clear();
             }

@@ -58,6 +58,8 @@ pub struct RoutineSignature {
     pub parameters: Vec<RoutineParameter>,
     pub section: ProjectFolderSection,
     pub outputs: Vec<RoutineParameter>,
+    #[serde(default)]
+    pub execution: bool,
 }
 
 impl RoutineSignature {
@@ -66,7 +68,7 @@ impl RoutineSignature {
     }
 
     pub fn is_callable(&self) -> bool {
-        self.is_event() || !self.outputs.is_empty()
+        self.is_event() || self.execution || !self.outputs.is_empty()
     }
 
     pub fn boundary_roles(&self) -> impl Iterator<Item = RoutinePortNode> {
@@ -112,6 +114,11 @@ impl Graph {
     ) -> Result<(), Error> {
         signature.name = signature.name.trim().to_owned();
         let (kind, section) = if signature.is_event() {
+            if signature.execution {
+                return Err(Error::InvalidRoutine(
+                    "Events always have execution ports".to_owned(),
+                ));
+            }
             if !signature.outputs.is_empty() {
                 return Err(Error::InvalidRoutine(
                     "Events cannot return a value".to_owned(),
@@ -220,18 +227,16 @@ impl Graph {
         }
     }
 
-    pub fn sync_event_context(&mut self) -> Result<(), Error> {
+    pub fn sync_routine_context(&mut self) -> Result<(), Error> {
         for routine in &mut self.routines {
-            if routine.signature.is_event() {
-                routine
-                    .graph
-                    .inherit_event_context(&self.project, &self.variables)?;
-            }
+            routine
+                .graph
+                .inherit_project_context(&self.project, &self.variables)?;
         }
         Ok(())
     }
 
-    pub fn inherit_event_context(
+    pub fn inherit_project_context(
         &mut self,
         settings: &ProjectSettings,
         variables: &[Variable],
@@ -264,10 +269,10 @@ impl Graph {
         if routine.graph.id() != routine.signature.id || !routine.graph.routines().is_empty() {
             return Err(Error::InvalidRoutine("Invalid routine graph".to_owned()));
         }
+        routine
+            .graph
+            .inherit_project_context(&self.project, &self.variables)?;
         if routine.signature.is_event() {
-            routine
-                .graph
-                .inherit_event_context(&self.project, &self.variables)?;
             self.routines.push(routine);
         } else {
             let index = self

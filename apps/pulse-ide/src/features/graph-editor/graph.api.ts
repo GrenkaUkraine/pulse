@@ -53,6 +53,7 @@ export interface RoutineSignature {
 	parameters: RoutineParameter[];
 	section: ProjectFolderSection;
 	outputs: RoutineParameter[];
+	execution: boolean;
 }
 
 export interface RoutineUsage {

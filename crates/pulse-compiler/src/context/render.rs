@@ -22,6 +22,9 @@ impl Context<'_> {
             Statement::Capture { output, .. } => {
                 format!("{} = {};", self.captured(id, output)?.code, result.code)
             }
+            Statement::CaptureRoutine { .. } => {
+                format!("pulse_result_{} = {};", id.simple(), result.code)
+            }
             Statement::SetVariable { data_type, .. } => {
                 format!("{} = {};", self.variable(id, *data_type)?, result.code)
             }

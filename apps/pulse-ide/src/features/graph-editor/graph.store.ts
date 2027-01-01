@@ -21,7 +21,9 @@ export function selectActiveRoutine(state: GraphState) {
 export function selectGraphScope(state: GraphState) {
 	const active = selectActiveRoutine(state);
 	if (!active) return "main";
-	return active.section === "events" ? "event" : "function";
+	return active.section === "events" || active.execution
+		? "execution"
+		: "function";
 }
 
 export function waitForGraphActions(): Promise<void> {
