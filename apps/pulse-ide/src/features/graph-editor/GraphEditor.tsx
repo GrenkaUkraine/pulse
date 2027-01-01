@@ -7,30 +7,16 @@ import {
 	ReactFlow,
 	useNodesInitialized,
 	useReactFlow,
-	useStoreApi,
 	type XYPosition,
 } from "@xyflow/react";
-import {
-	type DragEvent,
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "../../shared/lib/cn";
 import PanelContainer from "../../shared/ui/PanelContainer";
-import { variableNodeTypeId } from "../variables/variable.types";
-import {
-	readVariableDrag,
-	variableDragType,
-	variableDropConnection,
-} from "../variables/variable-drag";
-import { findNodePin, getConnectionLimits } from "./connection-preview";
+import { getConnectionLimits } from "./connection-preview";
 import GraphComments, { type CommentPreview } from "./GraphComments";
 import GraphContextMenu, { useGraphContextMenu } from "./GraphContextMenu";
 import GraphControls from "./GraphControls";
 import GraphMiniMap from "./GraphMiniMap";
-import type { NewNodeConnection } from "./graph.api";
 import { useGraphStore } from "./graph.store";
 import { focusGraphNodes, type GraphFocusRequest } from "./graph-focus";
 import NodeCreationMenu from "./NodeCreationMenu";
@@ -38,6 +24,7 @@ import PulseConnectionLine, { PendingConnection } from "./PulseConnectionLine";
 import PulseEdge from "./PulseEdge";
 import PulseNode from "./PulseNode";
 import { useNodeCreation } from "./useNodeCreation";
+import { useVariableDrop } from "./useVariableDrop";
 import { useWireCutting } from "./useWireCutting";
 import WirePoints from "./WirePoints";
 
@@ -56,10 +43,8 @@ export default function GraphEditor({
 		null,
 	);
 	const graphSurface = useRef<HTMLDivElement>(null);
-	const { fitView, getNodesBounds, screenToFlowPosition, viewportInitialized } =
-		useReactFlow();
+	const { fitView, getNodesBounds, viewportInitialized } = useReactFlow();
 	const nodesInitialized = useNodesInitialized();
-	const flow = useStoreApi();
 	const { cutting, handlers } = useWireCutting();
 	const graphId = useGraphStore(
 		(state) => state.activeRoutine ?? state.graphId,
@@ -87,6 +72,11 @@ export default function GraphEditor({
 	} = useNodeCreation(graphId, status === "ready");
 	const { context, openContext, onContextMenuCapture, onEdgeContextMenu } =
 		useGraphContextMenu(dismissCreation);
+
+	const { onDragOver, onDrop } = useVariableDrop(() => {
+		dismissCreation();
+		graphSurface.current?.focus({ preventScroll: true });
+	});
 
 	useEffect(() => {
 		void loadGraph();
@@ -146,65 +136,6 @@ export default function GraphEditor({
 		},
 		[mutate],
 	);
-
-	function onVariableDrop(event: DragEvent) {
-		if (!event.dataTransfer.types.includes(variableDragType)) return;
-		event.preventDefault();
-		const drag = readVariableDrag(event.dataTransfer.getData(variableDragType));
-		const state = useGraphStore.getState();
-		if (
-			!drag ||
-			drag.graphId !== state.graphId ||
-			state.status !== "ready" ||
-			state.openingProject ||
-			state.transitioning
-		)
-			return;
-		const variable = state.variables.find(({ id }) => id === drag.variableId);
-		if (
-			!variable ||
-			(drag.operation === "set" && variable.storage !== "variable")
-		)
-			return;
-		const target = event.target;
-		if (!(target instanceof Element)) return;
-		const position = screenToFlowPosition({
-			x: event.clientX,
-			y: event.clientY,
-		});
-		let connection: NewNodeConnection | undefined;
-		const handle = target.closest<HTMLElement>(
-			".react-flow__handle.connectable",
-		);
-		if (handle) {
-			const { nodeid, handleid } = handle.dataset;
-			if (!nodeid || !handleid) return;
-			const pin = findNodePin(
-				state.nodes.find(({ id }) => id === nodeid),
-				handleid,
-			);
-			const typeId = variableNodeTypeId(variable.dataType, drag.operation);
-			const definition = state.nodeDefinitions.find(({ id }) => id === typeId);
-			const newPortId =
-				pin && definition && variableDropConnection(definition, pin);
-			if (!newPortId || !pin) return;
-			connection = { nodeId: nodeid, portId: handleid, newPortId };
-			position.x += pin.direction === "input" ? -220 : 22;
-			position.y -= 30;
-		} else if (!target.classList.contains("react-flow__pane")) {
-			return;
-		}
-		dismissCreation();
-		graphSurface.current?.focus({ preventScroll: true });
-		if (!state.nodes.length) flow.setState({ fitViewQueued: false });
-		void mutate({
-			type: "createVariableNode",
-			variableId: variable.id,
-			operation: drag.operation,
-			position,
-			connection,
-		});
-	}
 
 	function addComment(position: XYPosition, includeSelection = false) {
 		const selected = includeSelection
@@ -280,17 +211,8 @@ export default function GraphEditor({
 						edgeTypes={edgeTypes}
 						defaultEdgeOptions={defaultEdgeOptions}
 						connectionLineComponent={PulseConnectionLine}
-						onDragOver={(event) => {
-							if (!event.dataTransfer.types.includes(variableDragType)) return;
-							event.preventDefault();
-							event.dataTransfer.dropEffect =
-								event.target instanceof Element &&
-								(event.target.classList.contains("react-flow__pane") ||
-									event.target.closest(".react-flow__handle.connectable"))
-									? "copy"
-									: "none";
-						}}
-						onDrop={onVariableDrop}
+						onDragOver={onDragOver}
+						onDrop={onDrop}
 						onConnect={onConnect}
 						onConnectEnd={onConnectEnd}
 						onPaneContextMenu={onPaneContextMenu}
