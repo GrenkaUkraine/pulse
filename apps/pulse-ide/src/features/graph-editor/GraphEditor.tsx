@@ -4,12 +4,10 @@ import {
 	type Connection,
 	type Edge,
 	type NodeTypes,
-	type OnConnectEnd,
 	ReactFlow,
 	useNodesInitialized,
 	useReactFlow,
 	useStoreApi,
-	ViewportPortal,
 	type XYPosition,
 } from "@xyflow/react";
 import {
@@ -35,12 +33,11 @@ import GraphMiniMap from "./GraphMiniMap";
 import type { NewNodeConnection } from "./graph.api";
 import { useGraphStore } from "./graph.store";
 import { focusGraphNodes, type GraphFocusRequest } from "./graph-focus";
-import NodeCreationMenu, { type NodeCreationRequest } from "./NodeCreationMenu";
-import PulseConnectionLine, {
-	PulseConnectionPath,
-} from "./PulseConnectionLine";
+import NodeCreationMenu from "./NodeCreationMenu";
+import PulseConnectionLine, { PendingConnection } from "./PulseConnectionLine";
 import PulseEdge from "./PulseEdge";
 import PulseNode from "./PulseNode";
+import { useNodeCreation } from "./useNodeCreation";
 import { useWireCutting } from "./useWireCutting";
 import WirePoints from "./WirePoints";
 
@@ -58,9 +55,6 @@ export default function GraphEditor({
 	const [commentPreview, setCommentPreview] = useState<CommentPreview | null>(
 		null,
 	);
-	const [creation, setCreation] = useState<NodeCreationRequest | null>(null);
-	const { context, openContext, onContextMenuCapture, onEdgeContextMenu } =
-		useGraphContextMenu(() => setCreation(null));
 	const graphSurface = useRef<HTMLDivElement>(null);
 	const { fitView, getNodesBounds, screenToFlowPosition, viewportInitialized } =
 		useReactFlow();
@@ -84,8 +78,15 @@ export default function GraphEditor({
 	const loadGraph = useGraphStore((state) => state.loadGraph);
 	const mutate = useGraphStore((state) => state.mutate);
 	const status = useGraphStore((state) => state.status);
-	const activeCreation =
-		creation?.graphId === graphId && status === "ready" ? creation : null;
+	const {
+		activeCreation,
+		closeCreation,
+		dismissCreation,
+		onConnectEnd,
+		onPaneContextMenu,
+	} = useNodeCreation(graphId, status === "ready");
+	const { context, openContext, onContextMenuCapture, onEdgeContextMenu } =
+		useGraphContextMenu(dismissCreation);
 
 	useEffect(() => {
 		void loadGraph();
@@ -146,58 +147,6 @@ export default function GraphEditor({
 		[mutate],
 	);
 
-	function openCreation(
-		client: XYPosition,
-		from?: NodeCreationRequest["from"],
-		wire?: NodeCreationRequest["wire"],
-	) {
-		const state = useGraphStore.getState();
-		if (!state.graphId || state.status !== "ready" || state.transitioning)
-			return;
-		setCreation({
-			graphId: state.activeRoutine ?? state.graphId,
-			client,
-			position: screenToFlowPosition(client),
-			from,
-			wire,
-		});
-	}
-
-	const onConnectEnd: OnConnectEnd = (event, connection) => {
-		if (
-			connection.isValid ||
-			connection.toHandle ||
-			!connection.fromHandle?.id ||
-			!connection.from
-		)
-			return;
-		const pointer = "changedTouches" in event ? event.changedTouches[0] : event;
-		if (!pointer || event.type === "touchcancel") return;
-		const { clientX, clientY } = pointer;
-		if (
-			!document
-				.elementFromPoint(clientX, clientY)
-				?.classList.contains("react-flow__pane")
-		)
-			return;
-		const pin = findNodePin(
-			nodes.find((node) => node.id === connection.fromHandle?.nodeId),
-			connection.fromHandle.id,
-		);
-		openCreation(
-			{ x: clientX, y: clientY },
-			{
-				nodeId: connection.fromHandle.nodeId,
-				portId: connection.fromHandle.id,
-			},
-			{
-				start: connection.from,
-				fromType: connection.fromHandle.type,
-				pinType: pin?.dataType,
-			},
-		);
-	};
-
 	function onVariableDrop(event: DragEvent) {
 		if (!event.dataTransfer.types.includes(variableDragType)) return;
 		event.preventDefault();
@@ -245,7 +194,7 @@ export default function GraphEditor({
 		} else if (!target.classList.contains("react-flow__pane")) {
 			return;
 		}
-		setCreation(null);
+		dismissCreation();
 		graphSurface.current?.focus({ preventScroll: true });
 		if (!state.nodes.length) flow.setState({ fitViewQueued: false });
 		void mutate({
@@ -344,10 +293,7 @@ export default function GraphEditor({
 						onDrop={onVariableDrop}
 						onConnect={onConnect}
 						onConnectEnd={onConnectEnd}
-						onPaneContextMenu={(event) => {
-							event.preventDefault();
-							openCreation({ x: event.clientX, y: event.clientY });
-						}}
+						onPaneContextMenu={onPaneContextMenu}
 						onNodeContextMenu={(event, node) =>
 							openContext(event, { nodeId: node.id })
 						}
@@ -393,21 +339,12 @@ export default function GraphEditor({
 							onPreview={setCommentPreview}
 						/>
 						{activeCreation?.wire && (
-							<ViewportPortal>
-								<svg
-									aria-hidden="true"
-									className="pulse-pending-connection pointer-events-none absolute left-0 top-0 overflow-visible"
-									width={1}
-									height={1}
-								>
-									<PulseConnectionPath
-										from={activeCreation.wire.start}
-										to={activeCreation.position}
-										fromType={activeCreation.wire.fromType}
-										pinType={activeCreation.wire.pinType}
-									/>
-								</svg>
-							</ViewportPortal>
+							<PendingConnection
+								from={activeCreation.wire.start}
+								to={activeCreation.position}
+								fromType={activeCreation.wire.fromType}
+								pinType={activeCreation.wire.pinType}
+							/>
 						)}
 					</ReactFlow>
 				</div>
@@ -417,11 +354,7 @@ export default function GraphEditor({
 					key={`${activeCreation.client.x}:${activeCreation.client.y}:${activeCreation.from?.nodeId ?? ""}:${activeCreation.from?.portId ?? ""}`}
 					request={activeCreation}
 					onAddComment={() => addComment(activeCreation.position)}
-					onClose={() =>
-						setCreation((current) =>
-							current === activeCreation ? null : current,
-						)
-					}
+					onClose={closeCreation}
 				/>
 			)}
 		</PanelContainer>
